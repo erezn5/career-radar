@@ -1,15 +1,17 @@
 """Rebuild canonical memberships and the search projection from offline fixtures."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from careerradar.domain import JobStatus, Provider
+from careerradar.domain import JobStatus
 from careerradar.intelligence.normalization import (
     LOCALITIES,
     RULE_VERSION,
@@ -37,7 +39,6 @@ TRACKING_PARAMETERS = frozenset(
 class Candidate:
     job: Job
     company_id: UUID
-    provider: Provider
     identity: FixtureIdentity
 
     def group_key(self) -> tuple[UUID, str, str]:
@@ -50,13 +51,12 @@ class Candidate:
             )
         if self.identity.verified_apply_url:
             target = urlsplit(self.job.posting_url)
-            query = urlencode(
-                sorted(
-                    (key, value)
-                    for key, value in parse_qsl(target.query, keep_blank_values=True)
-                    if key not in TRACKING_PARAMETERS
-                )
-            )
+            # Keep the order of repeated values for APIs with first-value semantics.
+            params: dict[str, list[str]] = defaultdict(list)
+            for key, value in parse_qsl(target.query, keep_blank_values=True):
+                if key not in TRACKING_PARAMETERS:
+                    params[key].append(value)
+            query = urlencode(sorted(params.items()), doseq=True)
             url = urlunsplit((target.scheme, target.netloc, target.path, query, target.fragment))
             return self.company_id, "application_url", url
         return self.company_id, "source_posting", str(self.job.id)
@@ -70,26 +70,27 @@ def canonical_id(job_id: UUID) -> UUID:
     return uuid5(NAMESPACE_URL, f"careerradar/canonical/{job_id}")
 
 
-def build_document(
-    root_id: UUID, members: list[Candidate], now: datetime
-) -> IntelligenceDocument | None:
+def build_document(root_id: UUID, members: list[Candidate], now: datetime) -> IntelligenceDocument:
     available = [
         candidate.job
         for candidate in members
         if candidate.job.status in {JobStatus.NEW, JobStatus.ACTIVE}
     ]
-    if not available:
-        return None
-    job = max(available, key=lambda item: (item.last_verified_at, item.id))
+    eligible = available or [candidate.job for candidate in members]
+    job = max(eligible, key=lambda item: (item.last_verified_at, item.id))
     description = plain_text(job.description_html)
     signals = classify(job.title, job.locations, description)
-    alternate_titles = sorted(
-        {matching_text(item.title) for item in available if item.id != job.id}
+    alternate_titles = sorted({matching_text(item.title) for item in eligible if item.id != job.id})
+    locations = sorted({location for item in eligible for location in item.locations})
+    location_signals = (
+        classify(job.title, locations, description)
+        if set(locations) != set(job.locations)
+        else signals
     )
     facets = " ".join(
         (
-            *job.locations,
-            *(name for code in signals.locality_ids for name in LOCALITIES[code]),
+            *locations,
+            *(name for code in location_signals.locality_ids for name in LOCALITIES[code]),
             *signals.categories,
         )
     )
@@ -105,9 +106,9 @@ def build_document(
         aliases=" ".join((signals.aliases, *alternate_titles)),
         facets=matching_text(facets),
         body=matching_text(description),
-        locations=job.locations,
-        locality_ids=list(signals.locality_ids),
-        country=signals.country,
+        locations=locations,
+        locality_ids=list(location_signals.locality_ids),
+        country=location_signals.country,
         eligible_remote_country=signals.eligible_remote_country,
         arrangement=signals.arrangement,
         seniority=signals.seniority,
@@ -116,31 +117,37 @@ def build_document(
         language=signals.language,
         posting_url=job.posting_url,
         sort_date=recent,
-        evidence=signals.evidence,
+        discovered_at=min(candidate.job.first_seen_at for candidate in members),
+        has_open_members=bool(available),
+        evidence={**signals.evidence, "localities": location_signals.evidence["localities"]},
     )
 
 
-async def rebuild_intelligence(session: AsyncSession) -> dict[str, int]:
-    await lock_projection(session)
-    now = datetime.now(UTC)
+async def rebuild_company_batch(
+    session: AsyncSession, company_ids: tuple[UUID, ...], now: datetime
+) -> dict[str, int]:
     groups: dict[tuple[UUID, str, str], list[Candidate]] = defaultdict(list)
     postings = (
         await session.execute(
-            select(Job, CareerSource.company_id, CareerSource.provider, FixtureIdentity)
+            select(Job, CareerSource.company_id, FixtureIdentity)
             .join(CareerSource, CareerSource.id == Job.source_id)
             .join(FixtureIdentity, FixtureIdentity.job_id == Job.id)
-            .where(CareerSource.synthetic.is_(True))
+            .where(CareerSource.synthetic.is_(True), CareerSource.company_id.in_(company_ids))
         )
     ).tuples()
-    for job, company_id, provider, identity in postings:
-        candidate = Candidate(job, company_id, provider, identity)
+    for job, company_id, identity in postings:
+        candidate = Candidate(job, company_id, identity)
         groups[candidate.group_key()].append(candidate)
 
-    canonicals = {row.anchor_job_id: row for row in await session.scalars(select(CanonicalJob))}
+    canonical_query = select(CanonicalJob).where(CanonicalJob.company_id.in_(company_ids))
+    canonicals = {row.anchor_job_id: row for row in await session.scalars(canonical_query)}
+    existing = {row.id for row in canonicals.values() if row.merged_into_id is None}
     current = {
         row.job_id: row
         for row in await session.scalars(
-            select(CanonicalMembership).where(CanonicalMembership.ended_at.is_(None))
+            select(CanonicalMembership)
+            .join(CanonicalJob, CanonicalJob.id == CanonicalMembership.canonical_id)
+            .where(CanonicalMembership.ended_at.is_(None), CanonicalJob.company_id.in_(company_ids))
         )
     }
     for members in groups.values():
@@ -157,7 +164,14 @@ async def rebuild_intelligence(session: AsyncSession) -> dict[str, int]:
     documents = []
     additions = []
     for (_, method, evidence), members in groups.items():
-        anchor = min(members, key=lambda item: (item.job.first_seen_at, item.job.id))
+        anchor = min(
+            members,
+            key=lambda item: (
+                canonicals[item.job.id].id not in existing,
+                item.job.first_seen_at,
+                item.job.id,
+            ),
+        )
         root = canonicals[anchor.job.id]
         for candidate in members:
             seed = canonicals[candidate.job.id]
@@ -187,26 +201,62 @@ async def rebuild_intelligence(session: AsyncSession) -> dict[str, int]:
                     rule_version=RULE_VERSION,
                 )
             )
-        document = build_document(root.id, members, now)
-        if document is not None:
-            documents.append(document)
+        documents.append(build_document(root.id, members, now))
     for prior in current.values():
         prior.ended_at = now
     await session.flush()
     session.add_all(additions)
 
-    await session.execute(delete(IntelligenceDocument))
+    await session.execute(
+        delete(IntelligenceDocument).where(
+            IntelligenceDocument.canonical_id.in_(
+                canonical_query.with_only_columns(CanonicalJob.id)
+            )
+        )
+    )
     session.add_all(documents)
+    await session.flush()
+    count = sum(len(members) for members in groups.values())
+    return {
+        "source_postings": count,
+        "canonical_jobs": len(groups),
+        "merged_postings": count - len(groups),
+        "searchable_jobs": sum(doc.has_open_members for doc in documents),
+        "membership_changes": len(additions) + len(current),
+    }
+
+
+async def rebuild_intelligence(
+    session: AsyncSession, company_ids: Collection[UUID] | None = None
+) -> dict[str, int]:
+    await lock_projection(session)
+    # Own the same transaction as the caller's source update. Batch the rebuild
+    # so large fixture catalogs do not accumulate every ORM object at once.
+    if company_ids is None:
+        company_ids = set(
+            await session.scalars(
+                select(CareerSource.company_id).where(CareerSource.synthetic.is_(True)).distinct()
+            )
+        )
+        company_ids.update(await session.scalars(select(CanonicalJob.company_id).distinct()))
+    totals = dict.fromkeys(
+        (
+            "source_postings",
+            "canonical_jobs",
+            "merged_postings",
+            "searchable_jobs",
+            "membership_changes",
+        ),
+        0,
+    )
+    now = datetime.now(UTC)
+    for companies in batched(sorted(set(company_ids)), 12, strict=False):
+        result = await rebuild_company_batch(session, companies, now)
+        for field, value in result.items():
+            totals[field] += value
     state = await session.get(IntelligenceState, 1)
     if state is None:
         session.add(IntelligenceState(id=1, generation=uuid4()))
     else:
         state.generation = uuid4()
-    counts = Counter(candidate.provider for members in groups.values() for candidate in members)
-    return {
-        "source_postings": counts.total(),
-        "canonical_jobs": len(groups),
-        "merged_postings": counts.total() - len(groups),
-        "searchable_jobs": len(documents),
-        "membership_changes": len(additions) + len(current),
-    }
+    return totals

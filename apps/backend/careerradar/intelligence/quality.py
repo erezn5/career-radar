@@ -46,6 +46,7 @@ async def quality_report(session: AsyncSession) -> dict[str, object]:
                 )
                 .join(Job, Job.id == IntelligenceDocument.representative_job_id)
                 .join(CareerSource, CareerSource.id == Job.source_id)
+                .where(IntelligenceDocument.has_open_members.is_(True))
             )
         )
         .tuples()

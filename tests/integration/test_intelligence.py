@@ -223,3 +223,151 @@ async def test_downgrade_retains_fixture_boundary(postgres):
     with pytest.raises(DBAPIError, match="clean database when downgrading"):
         await asyncio.to_thread(command.downgrade, Config("alembic.ini"), "0002_recovery")
     assert await memberships(sessions) == initial
+
+
+async def test_preview_filters_and_discovery_sort_preserve_source_publication(postgres):
+    from datetime import UTC, datetime
+
+    settings, sessions = postgres
+    await load(sessions)
+    async with sessions.begin() as session:
+        await session.execute(update(Job).values(first_seen_at=datetime(2025, 8, 1, tzinfo=UTC)))
+        await session.execute(
+            update(Job)
+            .where(Job.external_id.in_(("gh-1", "lv-1")))
+            .values(first_seen_at=datetime(2025, 9, 1, tzinfo=UTC))
+        )
+        await rebuild_intelligence(session)
+    app = create_app(settings.model_copy(update={"job_intelligence_enabled": True}))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        endpoint = "/api/v1/intelligence/jobs"
+        filters = {
+            "q": "backend",
+            "company": "fixture-cedar",
+            "provider": "lever",
+            "status": "active",
+            "seniority": "senior",
+            "locality_id": 5000,
+            "category": "software",
+            "discovered_from": "2025-09-01",
+            "discovered_through": "2025-09-01",
+            "sort": "newest",
+        }
+        response = await client.get(endpoint, params=filters)
+        assert response.status_code == 200
+        (job,) = response.json()["items"]
+        assert job["company_slug"] == "fixture-cedar"
+        assert job["provider"] == "lever"
+        assert job["status"] == "active"
+        assert job["first_seen_at"].startswith("2025-09-01")
+        assert job["canonical_discovered_at"].startswith("2025-09-01")
+        assert job["source_published_at"].startswith("2025-03-01")
+
+        historical = await client.get(
+            endpoint,
+            params={
+                "status": "closed",
+                "provider": "greenhouse",
+                "company": "fixture-cedar",
+                "q": "expired",
+            },
+        )
+        (archived,) = historical.json()["items"]
+        assert archived["status"] == "closed"
+        wrong_provider = await client.get(
+            endpoint, params={"status": "closed", "provider": "lever"}
+        )
+        assert wrong_provider.json()["items"] == []
+        dates = {"discovered_from": "2025-09-02", "discovered_through": "2025-09-01"}
+        assert (await client.get(endpoint, params=dates)).status_code == 422
+        assert (await client.get(endpoint, params={"q": "a" * 241})).status_code == 422
+        odd_input = await client.get(endpoint, params={"q": "Zanzibar's porcelain"})
+        assert odd_input.status_code == 200 and odd_input.json()["items"] == []
+        assert (await client.get("/api/v1/jobs")).json()["items"] == []
+
+
+async def test_newest_cursor_and_negative_only_english_candidate(postgres):
+    _, sessions = postgres
+    await load(sessions)
+    async with sessions() as session:
+        assert (await search_jobs(session, SearchFilters(q="the -backend"))).items == []
+        cursor = None
+        ids = []
+        for _ in range(4):
+            result = await search_jobs(
+                session, SearchFilters(sort="newest", limit=2, cursor=cursor)
+            )
+            ids.extend(item.canonical_id for item in result.items)
+            cursor = result.next_cursor
+        assert len(ids) == len(set(ids)) == 7
+        assert cursor is None
+
+
+async def test_company_refresh_keeps_unrelated_documents_and_rollback_restores_projection(postgres):
+    from sqlalchemy import text
+
+    _, sessions = postgres
+    await load(sessions)
+
+    async def unrelated_revisions(session):
+        return (
+            await session.execute(
+                text("""
+            SELECT doc.canonical_id, doc.xmin::text FROM intelligence_documents AS doc
+            JOIN canonical_jobs AS canonical ON canonical.id = doc.canonical_id
+            JOIN companies AS company ON company.id = canonical.company_id
+            WHERE company.slug = 'fixture-carmel' ORDER BY doc.canonical_id
+        """)
+            )
+        ).all()
+
+    async with sessions.begin() as session:
+        before = await unrelated_revisions(session)
+        company_id = await session.scalar(
+            text("SELECT id FROM companies WHERE slug = 'fixture-cedar'")
+        )
+        snapshot = (await search_jobs(session, SearchFilters(company="fixture-cedar"))).model_dump()
+    with pytest.raises(RuntimeError, match="abort synthetic transaction"):
+        async with sessions.begin() as session:
+            await session.execute(
+                update(Job).where(Job.external_id == "gh-2").values(title="Draft change")
+            )
+            stats = await rebuild_intelligence(session, [company_id])
+            assert stats["source_postings"] == 7
+            assert stats["membership_changes"] == 0
+            assert await unrelated_revisions(session) == before
+            raise RuntimeError("abort synthetic transaction")
+    async with sessions() as session:
+        assert (
+            await search_jobs(session, SearchFilters(company="fixture-cedar"))
+        ).model_dump() == snapshot
+        assert await unrelated_revisions(session) == before
+
+
+async def test_older_backfill_keeps_established_root_and_repeated_url_keys_stay_distinct(postgres):
+    from datetime import UTC, datetime
+
+    _, sessions = postgres
+    await load(sessions)
+    root = (await memberships(sessions))["gh-1"][1]
+    fixture = read_fixture(FIXTURE)
+    original = fixture.boards[0].postings[0]
+    fixture.boards[0].postings.append(original.model_copy(update={"external_id": "older-copy"}))
+    left = fixture.boards[0].postings[1]
+    right = fixture.boards[1].postings[1]
+    left.url = "https://cedar.example/jobs/platform?posting=12&posting=13"
+    right.url = "https://cedar.example/jobs/platform?posting=13&posting=12"
+    async with sessions.begin() as session:
+        await load_fixture(session, fixture)
+        await session.execute(
+            update(Job)
+            .where(Job.external_id == "older-copy")
+            .values(first_seen_at=datetime(2024, 1, 1, tzinfo=UTC))
+        )
+        await rebuild_intelligence(session)
+    mapping = await memberships(sessions)
+    assert mapping["older-copy"][1] == mapping["gh-1"][1] == root
+    assert mapping["gh-2"][1] != mapping["lv-2"][1]

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from html.parser import HTMLParser
 
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 # Israel CBS locality codes, 2022 table, e_print.pdf page 51.
 LOCALITY_VERSION = "cbs-2022"
 LOCALITIES = {
@@ -113,7 +113,7 @@ def plain_text(html: str) -> str:
 
 def matching_text(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).casefold()
-    value = HEBREW_MARKS.sub("", value)
+    value = HEBREW_MARKS.sub("", value).replace("\u05f3", "'").replace("\u2019", "'")
     value = "".join(char for char in value if unicodedata.category(char) != "Cf")
     return " ".join(SKILLS.sub(lambda match: SKILL_TOKENS[match[0]], value).split())
 

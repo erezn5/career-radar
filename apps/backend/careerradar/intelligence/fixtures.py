@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import (
     AwareDatetime,
@@ -102,9 +103,11 @@ def local_fixture_settings(settings: Settings) -> Settings:
     )
 
 
-async def load_fixture(session: AsyncSession, fixture: FixtureSet) -> int:
+async def load_fixture(
+    session: AsyncSession, fixture: FixtureSet, *, observed_at: datetime | None = None
+) -> int:
     await lock_projection(session)
-    now = datetime.now(UTC)
+    now = observed_at or datetime.now(UTC)
     count = 0
     for board in fixture.boards:
         company = await register_company(session, f"fixture-{board.company}", board.name)
@@ -153,6 +156,10 @@ async def load_fixture(session: AsyncSession, fixture: FixtureSet) -> int:
             statement = (
                 insert(Job)
                 .values(
+                    id=uuid5(
+                        NAMESPACE_URL,
+                        f"careerradar/fixture/{board.provider}/{key}/{posting.external_id}",
+                    ),
                     source_id=source.id,
                     external_id=posting.external_id,
                     first_seen_at=now,

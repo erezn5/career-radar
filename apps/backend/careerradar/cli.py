@@ -8,6 +8,7 @@ from uuid import UUID
 
 import uvicorn
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from careerradar.collector import Collector
@@ -19,6 +20,7 @@ from careerradar.intelligence.fixtures import load_fixture, local_fixture_settin
 from careerradar.intelligence.projection import rebuild_intelligence
 from careerradar.intelligence.quality import quality_report
 from careerradar.logging import configure_logging
+from careerradar.models import Company
 from careerradar.providers.transport import create_http_client
 from careerradar.recovery import approve_recovery
 from careerradar.registry import register_company, register_source
@@ -48,9 +50,10 @@ def parser() -> argparse.ArgumentParser:
         "load-intelligence-fixture", help="Load and index a local synthetic fixture"
     )
     load.add_argument("path", type=Path)
-    commands.add_parser(
+    rebuild = commands.add_parser(
         "rebuild-intelligence", help="Rebuild the local synthetic search projection"
     )
+    rebuild.add_argument("--company", help="Optional fixture company slug")
     commands.add_parser(
         "intelligence-quality", help="Report synthetic coverage and membership integrity"
     )
@@ -115,9 +118,23 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
                 elif args.command == "evaluate-intelligence":
                     summary = await evaluate(session, read_evaluation(args.path))
                 else:
+                    company_slugs = None
                     if args.command == "load-intelligence-fixture":
-                        await load_fixture(session, read_fixture(args.path))
-                    summary = dict(await rebuild_intelligence(session))
+                        fixture = read_fixture(args.path)
+                        await load_fixture(session, fixture)
+                        company_slugs = {f"fixture-{board.company}" for board in fixture.boards}
+                    elif args.company is not None:
+                        company_slugs = {args.company}
+                    companies = None
+                    if company_slugs is not None:
+                        companies = list(
+                            await session.scalars(
+                                select(Company.id).where(Company.slug.in_(company_slugs))
+                            )
+                        )
+                        if not companies:
+                            raise ValueError("Fixture company not found")
+                    summary = dict(await rebuild_intelligence(session, companies))
             print(json.dumps(summary))
         elif args.command in {"collect", "schedule"}:
             async with create_http_client(settings) as client:

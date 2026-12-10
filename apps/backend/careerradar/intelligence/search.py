@@ -1,20 +1,35 @@
 """Read the current synthetic search projection and paginate a fixed query."""
 
 import base64
+from datetime import UTC, date, datetime, time
 from hashlib import sha256
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, ValidationError
-from sqlalchemy import Integer, String, case, cast, func, literal, literal_column, select, tuple_
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_validator
+from sqlalchemy import (
+    Integer,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.elements import ColumnElement
 
+from careerradar.domain import JobStatus, Provider
 from careerradar.intelligence.normalization import Arrangement, Category, Seniority, matching_text
+from careerradar.models import CanonicalMembership, CareerSource, Company, IntelligenceState, Job
 from careerradar.models import IntelligenceDocument as Document
-from careerradar.models import IntelligenceState
 
-RANKING_VERSION = "1"
+RANKING_VERSION = "2"
 
 
 class CursorError(ValueError):
@@ -24,6 +39,12 @@ class CursorError(ValueError):
 class SearchFilters(BaseModel):
     q: str | None = Field(default=None, max_length=240, pattern=r"^[^\x00]*$")
     locality_id: int | None = Field(default=None, ge=1, le=9999)
+    company: str | None = Field(default=None, max_length=100, pattern=r"^[a-z0-9-]+$")
+    provider: Provider | None = None
+    status: JobStatus | None = None
+    discovered_from: date | None = None
+    discovered_through: date | None = None
+    sort: Literal["relevance", "newest"] = "relevance"
     arrangement: Arrangement | None = None
     seniority: Seniority | None = None
     category: Category | None = None
@@ -32,10 +53,26 @@ class SearchFilters(BaseModel):
     limit: int = Field(default=20, ge=1, le=100)
     cursor: str | None = Field(default=None, max_length=512, pattern=r"^[A-Za-z0-9_-]+$")
 
+    @model_validator(mode="after")
+    def validate_discovery_range(self) -> "SearchFilters":
+        if (
+            self.discovered_from
+            and self.discovered_through
+            and self.discovered_from > self.discovered_through
+        ):
+            raise ValueError("Invalid discovery date range")
+        return self
+
 
 class SearchResult(BaseModel):
     canonical_id: UUID
     posting_id: UUID
+    company_slug: str
+    provider: Provider
+    status: JobStatus
+    first_seen_at: datetime
+    source_published_at: datetime | None
+    canonical_discovered_at: datetime
     title: str
     posting_url: str
     locations: list[str]
@@ -58,7 +95,7 @@ class Cursor(BaseModel):
     fingerprint: str
     exact: int = Field(ge=0, le=1)
     phrase: int = Field(ge=0, le=1)
-    rank: int = Field(ge=0)
+    rank: int = Field(ge=0, le=100_000)
     date: AwareDatetime
     canonical_id: UUID
 
@@ -93,38 +130,126 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
     cursor = decode_cursor(filters.cursor, generation, expected) if filters.cursor else None
 
     query_text = matching_text(filters.q or "")
+    lexical = bool(query_text)
+    relevance = lexical and filters.sort == "relevance"
     exact: ColumnElement[int] = literal(0)
     phrase: ColumnElement[int] = literal(0)
     rank: ColumnElement[int] = literal(0)
-    if query_text:
+    if lexical:
         simple = literal_column("'simple'::regconfig", type_=String)
         english = literal_column("'english'::regconfig", type_=String)
         primary = func.websearch_to_tsquery(simple, query_text)
         stemmed = func.websearch_to_tsquery(english, query_text)
-        exact = case((Document.title_tokens == query_text, 1), else_=0)
-        phrase = case(
-            (
-                func.to_tsvector(simple, Document.title_tokens).bool_op("@@")(
-                    func.phraseto_tsquery(simple, query_text)
+        simple_match = and_(
+            func.querytree(primary).not_in(("", "T")), Document.simple_vector.bool_op("@@")(primary)
+        )
+        english_match = and_(
+            func.querytree(stemmed).not_in(("", "T")),
+            Document.english_vector.bool_op("@@")(stemmed),
+        )
+        if relevance:
+            exact = case((Document.title_tokens == query_text, 1), else_=0)
+            phrase = case(
+                (
+                    func.to_tsvector(simple, Document.title_tokens).bool_op("@@")(
+                        func.phraseto_tsquery(simple, query_text)
+                    ),
+                    1,
                 ),
-                1,
-            ),
-            else_=0,
+                else_=0,
+            )
+            rank = cast(
+                100_000
+                * func.greatest(
+                    case(
+                        (simple_match, func.ts_rank_cd(Document.simple_vector, primary, 32)),
+                        else_=0,
+                    ),
+                    case(
+                        (english_match, func.ts_rank_cd(Document.english_vector, stemmed, 32)),
+                        else_=0,
+                    ),
+                ),
+                Integer,
+            )
+
+    posting_id: ColumnElement[UUID] = Document.representative_job_id.expression
+    if filters.provider is not None or filters.status is not None:
+        member_job = aliased(Job)
+        member_source = aliased(CareerSource)
+        member = (
+            select(member_job.id)
+            .select_from(member_job)
+            .correlate(Document)
+            .join(CanonicalMembership, CanonicalMembership.job_id == member_job.id)
+            .join(member_source, member_source.id == member_job.source_id)
+            .where(
+                CanonicalMembership.canonical_id == Document.canonical_id,
+                CanonicalMembership.ended_at.is_(None),
+                member_source.synthetic.is_(True),
+            )
         )
-        rank = cast(
-            100_000
-            * func.greatest(
-                func.ts_rank_cd(Document.simple_vector, primary, 32),
-                func.ts_rank_cd(Document.english_vector, stemmed, 32),
-            ),
-            Integer,
+        if filters.provider is not None:
+            member = member.where(member_source.provider == filters.provider)
+        if filters.status is None:
+            member = member.where(member_job.status.in_((JobStatus.NEW, JobStatus.ACTIVE)))
+        else:
+            member = member.where(member_job.status == filters.status)
+        posting_id = (
+            member.order_by(member_job.last_verified_at.desc(), member_job.id.desc())
+            .limit(1)
+            .scalar_subquery()
         )
-    query = select(Document, exact, phrase, rank)
-    if query_text:
+
+    ordering_date = Document.sort_date if relevance else Document.discovered_at
+    query = (
+        select(
+            Document,
+            Job.id,
+            Job.title,
+            Job.posting_url,
+            Job.status,
+            Job.first_seen_at,
+            Job.source_published_at,
+            CareerSource.provider,
+            Company.slug,
+            exact,
+            phrase,
+            rank,
+            ordering_date,
+        )
+        .select_from(Document)
+        .join(Job, Job.id == posting_id)
+        .join(CareerSource, CareerSource.id == Job.source_id)
+        .join(Company, Company.id == CareerSource.company_id)
+        .options(
+            load_only(
+                Document.canonical_id,
+                Document.locations,
+                Document.locality_ids,
+                Document.country,
+                Document.eligible_remote_country,
+                Document.arrangement,
+                Document.seniority,
+                Document.management_track,
+                Document.categories,
+                Document.discovered_at,
+            )
+        )
+    )
+    if filters.status is None or filters.status in {JobStatus.NEW, JobStatus.ACTIVE}:
+        query = query.where(Document.has_open_members.is_(True))
+    if lexical:
+        query = query.where(or_(simple_match, english_match))
+    if filters.company is not None:
+        query = query.where(Company.slug == filters.company)
+    if filters.discovered_from is not None:
         query = query.where(
-            func.querytree(primary).not_in(("", "T")),
-            Document.simple_vector.bool_op("@@")(primary)
-            | (func.numnode(stemmed) > 0) & Document.english_vector.bool_op("@@")(stemmed),
+            Document.discovered_at >= datetime.combine(filters.discovered_from, time.min, UTC)
+        )
+    if filters.discovered_through is not None:
+        query = query.where(
+            Document.discovered_at <= datetime.combine(filters.discovered_through, time.max, UTC)
         )
     if filters.locality_id is not None:
         query = query.where(Document.locality_ids.contains([filters.locality_id]))
@@ -139,18 +264,20 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
     if filters.eligible_remote_country is not None:
         query = query.where(Document.eligible_remote_country == filters.eligible_remote_country)
 
-    order = (exact, phrase, rank, Document.sort_date, Document.canonical_id)
+    base_order = (ordering_date, Document.canonical_id)
+    order = (exact, phrase, rank, *base_order) if relevance else base_order
     if cursor is not None:
-        query = query.where(
-            tuple_(*order)
-            < tuple_(
+        boundary = (literal(cursor.date), literal(cursor.canonical_id))
+        if relevance:
+            search_boundary = (
                 literal(cursor.exact),
                 literal(cursor.phrase),
                 literal(cursor.rank),
-                literal(cursor.date),
-                literal(cursor.canonical_id),
+                *boundary,
             )
-        )
+            query = query.where(tuple_(*order) < tuple_(*search_boundary))
+        else:
+            query = query.where(tuple_(*order) < tuple_(*boundary))
     rows = (
         (
             await session.execute(
@@ -163,14 +290,14 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
     page = rows[: filters.limit]
     next_cursor = None
     if len(rows) > filters.limit:
-        item, exact_value, phrase_value, rank_value = page[-1]
+        item, *_, exact_value, phrase_value, rank_value, date_value = page[-1]
         data = Cursor(
             generation=generation,
             fingerprint=expected,
             exact=exact_value,
             phrase=phrase_value,
             rank=rank_value,
-            date=item.sort_date,
+            date=date_value,
             canonical_id=item.canonical_id,
         )
         next_cursor = base64.urlsafe_b64encode(data.model_dump_json().encode()).decode().rstrip("=")
@@ -178,9 +305,15 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
         items=[
             SearchResult(
                 canonical_id=item.canonical_id,
-                posting_id=item.representative_job_id,
-                title=item.title,
-                posting_url=item.posting_url,
+                posting_id=job_id,
+                company_slug=slug,
+                provider=provider,
+                status=state,
+                first_seen_at=first_seen,
+                source_published_at=published,
+                canonical_discovered_at=item.discovered_at,
+                title=title,
+                posting_url=url,
                 locations=item.locations,
                 locality_ids=item.locality_ids,
                 country=item.country,
@@ -190,7 +323,7 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
                 management_track=item.management_track,
                 categories=[Category(code) for code in item.categories],
             )
-            for item, *_ in page
+            for item, job_id, title, url, state, first_seen, published, provider, slug, *_ in page
         ],
         next_cursor=next_cursor,
     )

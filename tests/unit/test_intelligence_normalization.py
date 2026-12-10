@@ -55,3 +55,8 @@ def test_ambiguous_seniority_and_explicit_description_evidence():
 def test_fixture_rejects_live_or_ambiguous_identity(values):
     with pytest.raises(ValueError):
         FixturePosting(title="Engineer", external_id="fixture", **values)
+
+
+def test_hebrew_geresh_matches_seniority_alias():
+    signals = classify("מפתח תוכנה ג׳וניור", [], "")  # noqa: RUF001 - intentional Hebrew geresh
+    assert signals.seniority is Seniority.JUNIOR

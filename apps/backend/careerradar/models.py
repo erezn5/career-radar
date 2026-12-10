@@ -256,6 +256,8 @@ class IntelligenceDocument(Base):
         sa.Index("ix_intelligence_simple", "simple_vector", postgresql_using="gin"),
         sa.Index("ix_intelligence_english", "english_vector", postgresql_using="gin"),
         sa.Index("ix_intelligence_localities", "locality_ids", postgresql_using="gin"),
+        sa.Index("ix_intelligence_categories", "categories", postgresql_using="gin"),
+        sa.Index("ix_intelligence_discovery", "has_open_members", "discovered_at", "canonical_id"),
     )
 
     canonical_id: Mapped[UUID] = mapped_column(sa.ForeignKey("canonical_jobs.id"), primary_key=True)
@@ -276,6 +278,8 @@ class IntelligenceDocument(Base):
     language: Mapped[str] = mapped_column(sa.String(16))
     posting_url: Mapped[str] = mapped_column(sa.Text)
     sort_date: Mapped[datetime]
+    discovered_at: Mapped[datetime]
+    has_open_members: Mapped[bool] = mapped_column(server_default=sa.true())
     evidence: Mapped[dict[str, object]] = mapped_column(JSONB)
     simple_vector: Mapped[str] = mapped_column(TSVECTOR, search_vector("simple"))
     english_vector: Mapped[str] = mapped_column(TSVECTOR, search_vector("english"))
