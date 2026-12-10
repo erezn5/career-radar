@@ -8,14 +8,23 @@
 | 1C | Comeet research | Identify documented access paths and applicable terms. Record authorization and identity requirements before implementation. |
 | Later | Source expansion and application UX | Review official Israeli tech boards for permission, expand coverage with operational evidence, and scope the Next.js and TypeScript frontend independently. |
 
-## Phase 1.1 acceptance gates
+## Phase 1.2 acceptance gates
 
-| Gate | Status | Exit criteria |
+| Gate | Decision | Evidence or exit criteria |
 | --- | --- | --- |
-| Engineering and database hardening | Verified locally | Independent review, deterministic transport and recovery tests, migration verification, and the Linux dependency advisory scan pass. |
-| Remote CI | Pending publication approval | Owner approves publication of the hardening commit to the configured remote. GitHub runs the deterministic checks and advisory scan for the initial commit. |
-| Live ATS acceptance | Blocked on approved sources | Record the provider, exact board, automated-read authorization, and temporary retention conditions. Complete two successful snapshots and verify PostgreSQL identity, API rows, run history, and lifecycle events for each approved Greenhouse, Lever, or Ashby source. |
-| Controlled Israeli pilot | Blocked on individual acceptance and owner approval | Register up to 10 approved employers after live checks pass. Run a 24-hour scheduled soak after separate owner approval. |
-| Phase 2 | No-go | Review live acceptance and pilot evidence before opening product-development work. |
+| Engineering readiness | **GO for local work with synthetic fixtures. Provisional.** | The hardening commit `6404819dbd988e0793de30cf55ee5974a63c48c9` passed local engineering verification. Confirm the GitHub Actions `verify` and `dependency-audit` jobs for that exact commit after the owner approves its push. |
+| Live provider contract acceptance | **NO-GO. Authorization pending.** | Record the exact provider board and evidence permitting automated public GETs and temporary local storage. A board passes after exactly two successful complete snapshots, stable identity and API checks, and verified cleanup. Demo acceptance is recorded per provider and board. |
+| Authorized employer pilot readiness | **NO-GO. Separate approval pending.** | Confirm live contract acceptance for the relevant providers, obtain board-specific approvals for the intended pilot cadence and retention, and register up to 10 approved Israeli high-tech employers. Obtain owner approval for the 24-hour scheduled soak. |
+| Commercial data acquisition readiness | **NO-GO. Usage rights unconfirmed.** | Verify terms covering ongoing automated acquisition, retention, delisting, indexing, and intended display or downstream redistribution for each source and use. Document evidence, expiry, and deletion obligations. |
+| Production readiness | **NO-GO. Release evidence pending.** | Verify remote CI, the applicable live contracts and authorized pilot, operational monitoring and recovery, data rights for every production source and use, and owner approval to deploy. |
 
-For the pilot, derive success, completeness, per-source latency, discoveries, updates, closures, and anomalies from run and event records. Measure duplicate groups from source-scoped posting keys. Sample worker RSS and CPU during scheduled batches and record restarts, abandoned runs, and missed cycles. Retain pilot evidence according to each source approval.
+Phase 2 design and local implementation with synthetic fixtures can proceed under the engineering gate. Commercial data and publicly served search depend on their own gates, regardless of whether synthetic development or a demo contract check passes.
+
+## Phase 2 design sequence
+
+1. Specify canonical identities, membership history, and conservative cross-source deduplication. Prove that stable posting IDs and lifecycle events survive rebuilds and corrections.
+2. Version title, Israeli locality, seniority, and professional-category normalization. Evaluate Hebrew, English, and mixed-language fixtures, including ambiguous and unknown values.
+3. Build and evaluate a PostgreSQL search projection in synthetic data. Verify filtering, ranking, deterministic pagination, and projection rebuilds.
+4. Record quality baselines before considering authorized employer data. Keep separate evidence for grouping precision, normalization coverage, ranking quality, and latency. See [Phase 2 design](ARCHITECTURE.md#phase-2-design-for-synthetic-development).
+
+For the authorized pilot, derive success, completeness, per-source latency, discoveries, updates, closures, and anomalies from run and event records. Measure duplicate groups from source-scoped posting keys. Sample worker RSS and CPU during scheduled batches and record restarts, abandoned runs, and missed cycles. Retain pilot evidence according to each source approval.
