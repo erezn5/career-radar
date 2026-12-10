@@ -1,0 +1,14 @@
+{
+  "id": "84f06992-3d32-4434-bdb8-b0d7c359e9b8",
+  "text": "Infrastructure Engineer",
+  "categories": {
+    "location": "Tel Aviv",
+    "allLocations": ["Tel Aviv", "Haifa"]
+  },
+  "description": "<p>Build infrastructure</p>",
+  "lists": [
+    {"text": "Skills & tools", "content": "<li>Python</li>"}
+  ],
+  "additional": "<p>Work with us</p>",
+  "hostedUrl": "https://jobs.eu.lever.co/fixture/84f06992-3d32-4434-bdb8-b0d7c359e9b8"
+}

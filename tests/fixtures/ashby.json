@@ -1,0 +1,19 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "title": "Platform Engineer",
+      "isListed": true,
+      "descriptionHtml": "<p>Build a platform</p><iframe src='https://example.org'></iframe>",
+      "location": "Tel Aviv",
+      "secondaryLocations": [{"location": "Jerusalem"}],
+      "publishedAt": "2026-07-10T03:15:00+03:00",
+      "jobUrl": "https://jobs.ashbyhq.com/Fixture/178b5ca3-d81f-4282-8e79-62035bc1c95a"
+    },
+    {
+      "isListed": false,
+      "title": "Unlisted Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/Fixture/50890024-a294-4adf-81f6-56de59926cf5"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "jobs": [
+    {
+      "id": 101,
+      "internal_job_id": 6001,
+      "title": "  Software   Engineer ",
+      "location": { "name": " Tel Aviv, Israel " },
+      "absolute_url": "https://job-boards.greenhouse.io/fixture/jobs/101",
+      "content": "&lt;p&gt;Build platforms&lt;/p&gt;&lt;script&gt;bad()&lt;/script&gt;&lt;a href=\"javascript:bad()\"&gt;unsafe&lt;/a&gt;&lt;img src=\"https://example.com/pixel\"&gt;",
+      "updated_at": "2026-07-01T00:00:00Z"
+    }
+  ],
+  "meta": { "total": 1 }
+}
