@@ -26,6 +26,11 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
             "collection_runs",
             "job_events",
             "recovery_approvals",
+            "canonical_jobs",
+            "canonical_memberships",
+            "fixture_identities",
+            "intelligence_documents",
+            "intelligence_state",
         }
         assert expected.issubset(await tables())
         await asyncio.to_thread(command.check, config)
@@ -73,5 +78,6 @@ async def test_recovery_migration_preserves_existing_source_and_jobs(postgres):
         async with engine.connect() as connection:
             assert (await connection.scalar(text("SELECT id FROM jobs"))) == job_id
             assert (await connection.scalar(text("SELECT revision FROM career_sources"))) == 12
+            assert (await connection.scalar(text("SELECT synthetic FROM career_sources"))) is False
     finally:
         await engine.dispose()

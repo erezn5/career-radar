@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from careerradar.config import Settings
 from careerradar.db import SCHEMA_REVISION, create_engine, create_sessions
 from careerradar.domain import Completeness, JobStatus, Provider, RunStatus, Trigger
+from careerradar.intelligence.search import CursorError, SearchFilters, SearchPage, search_jobs
 from careerradar.logging import configure_logging
 from careerradar.models import CareerSource, CollectionRun, Company, Job
 
@@ -115,6 +116,11 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
+async def require_job_intelligence(request: Request) -> None:
+    if not request.app.state.job_intelligence_enabled:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 async def paginate[Item: ReadModel, Row: tuple[object, ...]](
     session: AsyncSession,
     query: Select[Row],
@@ -150,6 +156,7 @@ def job_query(*, detail: bool = False) -> Select[tuple[object, ...]]:
         )
         .join(CareerSource, Job.source_id == CareerSource.id)
         .join(Company, CareerSource.company_id == Company.id)
+        .where(CareerSource.synthetic.is_(False))
     )
     return query.add_columns(Job.description_html) if detail else query
 
@@ -161,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         configure_logging(config.log_level)
         engine = create_engine(config) if config.database_url else None
         application.state.sessions = create_sessions(engine) if engine else None
+        application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.database_timeout_seconds = config.database_timeout_seconds
         try:
             yield
@@ -209,7 +217,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Page[CompanyResponse]:
         return await paginate(
             session,
-            select(Company.id, Company.slug, Company.name).order_by(Company.slug),
+            select(Company.id, Company.slug, Company.name)
+            .where(
+                ~exists(
+                    select(1).where(
+                        CareerSource.company_id == Company.id, CareerSource.synthetic.is_(True)
+                    )
+                )
+                | exists(
+                    select(1).where(
+                        CareerSource.company_id == Company.id, CareerSource.synthetic.is_(False)
+                    )
+                )
+            )
+            .order_by(Company.slug),
             CompanyResponse,
             limit=pagination.limit,
             offset=pagination.offset,
@@ -257,6 +278,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if row is None:
             raise HTTPException(status_code=404, detail="Job not found")
         return JobResponse.model_validate(row)
+
+    @application.get("/api/v1/intelligence/jobs", dependencies=[Depends(require_job_intelligence)])
+    async def intelligence_jobs(
+        session: Session, filters: Annotated[SearchFilters, Query()]
+    ) -> SearchPage:
+        try:
+            return await search_jobs(session, filters)
+        except CursorError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
 
     @application.get("/api/v1/collection-runs")
     async def runs(
