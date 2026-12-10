@@ -35,3 +35,43 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
         assert expected.issubset(await tables())
     finally:
         await engine.dispose()
+
+
+async def test_recovery_migration_preserves_existing_source_and_jobs(postgres):
+    from uuid import uuid4
+
+    from sqlalchemy import text
+
+    settings, _ = postgres
+    config = Config("alembic.ini")
+    engine = create_engine(settings)
+    source_id = uuid4()
+    job_id = uuid4()
+    try:
+        await asyncio.to_thread(command.downgrade, config, "0001_initial")
+        async with engine.begin() as connection:
+            await connection.execute(
+                text("""
+                WITH new_company AS (
+                    INSERT INTO companies (id, slug, name) VALUES (:company, 'example', 'Example')
+                    RETURNING id
+                ), new_source AS (
+                    INSERT INTO career_sources (id, company_id, provider, region, board_key, permission_reference, revision)
+                    SELECT :source, id, 'greenhouse', 'global', 'example', 'fixture', 12 FROM new_company
+                    RETURNING id
+                )
+                INSERT INTO jobs (
+                    id, source_id, external_id, title, locations, description_html, posting_url,
+                    first_seen_at, last_seen_at, last_verified_at, status
+                )
+                SELECT :job, id, '123', 'Engineer', '[]', '', 'https://example.com/job', now(), now(), now(), 'active'
+                FROM new_source
+            """),
+                {"company": uuid4(), "source": source_id, "job": job_id},
+            )
+        await asyncio.to_thread(command.upgrade, config, "head")
+        async with engine.connect() as connection:
+            assert (await connection.scalar(text("SELECT id FROM jobs"))) == job_id
+            assert (await connection.scalar(text("SELECT revision FROM career_sources"))) == 12
+    finally:
+        await engine.dispose()

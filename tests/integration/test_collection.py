@@ -443,3 +443,35 @@ async def test_source_deadline_is_recorded_and_public_diagnostics_are_coarse(pos
         assert bad.status_code == 422 and "input" not in bad.text
         bogus = await client.get("/api/v1/jobs/private-reference-sentinel")
         assert bogus.status_code == 422 and "private-reference-sentinel" not in bogus.text
+
+
+async def test_live_check_records_two_runs_and_provider_changes_without_network(
+    postgres, monkeypatch
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "checks"))
+    from live_ats import live_check
+
+    first = board(1, 2, 3, 4)
+    second = board(1, 2, 3, 5, title="Updated Engineer")
+    responses = iter([first, second])
+
+    def mock(request):
+        return httpx.Response(200, json=next(responses))
+
+    monkeypatch.setattr(
+        "live_ats.create_http_client",
+        lambda settings: httpx.AsyncClient(transport=httpx.MockTransport(mock)),
+    )
+    config, _ = postgres
+    result = await live_check(
+        config, Provider.GREENHOUSE, "fixture", Region.GLOBAL, "authorization-fixture"
+    )
+    assert result["result"] == "PASSED"
+    assert result["stable_uuid_count"] == 3
+    assert result["updated_postings"][0]["fields"] == ["title"]
+    assert len(result["missing_posting_ids"]) == len(result["new_posting_ids"]) == 1
+    assert len(result["runs"]) == 2
+    assert result["runs"][0]["inserted"] == 4
+    assert result["runs"][1]["inserted"] == result["runs"][1]["updated"] == 1
+    assert all(run["closure_events"] == run["duplicate_groups"] == 0 for run in result["runs"])
+    assert "authorization-fixture" not in json.dumps(result)

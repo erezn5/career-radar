@@ -118,6 +118,7 @@ class Snapshot:
     def __init__(self) -> None:
         self.jobs: dict[str, NormalizedJob] = {}
         self.diagnostics: set[str] = set()
+        self.conflicting_ids: set[str] = set()
 
     def add_rows(
         self, rows: Iterable[object], convert: Callable[[object], NormalizedJob | None]
@@ -128,12 +129,16 @@ class Snapshot:
             except (ValidationError, ValueError):
                 self.diagnostics.add("invalid_job")
                 continue
-            if job is None:
+            if job is None or job.external_id in self.conflicting_ids:
                 continue
-            if job.external_id in self.jobs:
-                self.diagnostics.add("duplicate_posting_id")
-            else:
+            previous = self.jobs.get(job.external_id)
+            if previous is None:
                 self.jobs[job.external_id] = job
+            else:
+                self.diagnostics.add("duplicate_posting_id")
+                if previous != job:
+                    self.conflicting_ids.add(job.external_id)
+                    del self.jobs[job.external_id]
 
     def result(self, failure: str | None = None) -> CollectionResult:
         if failure:

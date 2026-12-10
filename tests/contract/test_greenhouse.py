@@ -81,3 +81,14 @@ async def test_greenhouse_does_not_publish_documented_prospect_posts():
     result = await scrape(payload)
     assert result.completeness == Completeness.COMPLETE
     assert [job.external_id for job in result.jobs] == ["101"]
+
+
+async def test_greenhouse_does_not_publish_conflicting_copies_of_a_posting():
+    payload = json.loads(FIXTURE.read_text())
+    original = payload["jobs"][0]
+    payload["jobs"] += [{**original, "title": "Conflicting"}, original, {**original, "id": 102}]
+    payload["meta"]["total"] = 4
+    result = await scrape(payload)
+    assert result.completeness == Completeness.PARTIAL
+    assert result.diagnostics == ("duplicate_posting_id",)
+    assert [job.external_id for job in result.jobs] == ["102"]

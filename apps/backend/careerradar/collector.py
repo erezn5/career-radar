@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -177,7 +178,10 @@ class Collector:
                 run.diagnostics = ["run_expired"]
                 return run
 
-            observed = {job.external_id: job for job in result.jobs}
+            posting_counts = Counter(job.external_id for job in result.jobs)
+            observed = {
+                job.external_id: job for job in result.jobs if posting_counts[job.external_id] == 1
+            }
             run.finished_at = now
             run.observed_count = len(observed)
             run.completeness = result.completeness

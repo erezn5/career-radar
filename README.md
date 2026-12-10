@@ -62,7 +62,14 @@ careerradar add-source employer greenhouse BOARD_TOKEN --permission-reference AP
 careerradar collect --source-id SOURCE_UUID
 ```
 
-The source command prints `SOURCE_UUID`. Omit that filter to collect from every enabled source. For a European Lever board pass `--region eu`. Run `careerradar schedule` in a separate process to collect at startup and then at the configured interval after each batch. Configuration defaults and rate limits are in [.env.example](.env.example). Use one scheduled worker per installation. Review `unexpected_job_drop` warnings against the source when a count drop persists.
+The source command prints `SOURCE_UUID`. Omit that filter to collect from every enabled source. For a European Lever board pass `--region eu`. Run `careerradar schedule` in a separate process to collect at startup and then at the configured interval after each batch. Configuration defaults and rate limits are in [.env.example](.env.example). Use one scheduled worker per installation. Review `unexpected_job_drop` warnings with the employer before authorizing a lower baseline. After verifying the change independently, use the private CLI with the latest complete anomalous run and a non-secret review reference.
+
+```sh
+careerradar approve-recovery REVIEWED_RUN_UUID --operator OPERATOR_ID --review-reference REVIEW_ID
+careerradar collect --source-id SOURCE_UUID
+```
+
+The approval expires after 24 hours. A fresh complete snapshot must match the reviewed posting IDs. The recovery run marks missing jobs stale and restarts their missed observations. A later reliable run can then close them.
 
 ## Verify
 
@@ -73,17 +80,18 @@ ruff check .
 ruff format --check .
 mypy
 pytest
+uv audit --locked --python-version 3.13 --python-platform x86_64-unknown-linux-gnu
 ```
 
 Set `CAREERRADAR_TEST_DATABASE_URL` to a disposable PostgreSQL database to include integration tests. The tests use a temporary schema per case and mock every provider request. See [architecture](ARCHITECTURE.md), [product requirements](PRD.md), and [roadmap](ROADMAP.md).
 
-### Optional live Greenhouse smoke test
+### Explicitly approved live acceptance
 
-Use an explicitly permitted official board and an empty, disposable local database. Set `CAREERRADAR_DATABASE_URL` to that database, then run the migration and smoke check.
+Use an explicitly permitted official Greenhouse, Lever, or Ashby board and an empty, disposable local database. Confirm permission covers the automated reads and temporary local retention. Set `CAREERRADAR_DATABASE_URL` to that database.
 
 ```sh
 alembic upgrade head
-python checks/live_greenhouse.py BOARD_TOKEN --permission-reference APPROVAL_ID
+python checks/live_ats.py greenhouse BOARD_KEY --permission-reference APPROVAL_ID
 ```
 
-The check performs two live collections and verifies stable job UUIDs, storage, and API retrieval. Its output contains counts only. The test database retains postings for local inspection until you discard it.
+Use `lever --region eu` for a European Lever board. The check visits the API after each collection and reports timing, observed and stored counts, inserted and updated records, duplicate groups, closure events, changed fields, and diagnostic codes. To keep private evidence locally, create the ignored `live-results/` directory and redirect stdout there. The disposable database retains postings until you remove it. The Greenhouse-only entry point remains available as `checks/live_greenhouse.py`.
