@@ -25,7 +25,13 @@ from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.elements import ColumnElement
 
 from careerradar.domain import JobStatus, Provider
-from careerradar.intelligence.normalization import Arrangement, Category, Seniority, matching_text
+from careerradar.intelligence.normalization import Arrangement, Category, Seniority
+from careerradar.intelligence.query_language import (
+    SearchStage,
+    normalized_query,
+    plain_query,
+    query_alternatives,
+)
 from careerradar.models import CanonicalMembership, CareerSource, Company, IntelligenceState, Job
 from careerradar.models import IntelligenceDocument as Document
 
@@ -100,9 +106,9 @@ class Cursor(BaseModel):
     canonical_id: UUID
 
 
-def fingerprint(filters: SearchFilters) -> str:
+def fingerprint(filters: SearchFilters, stage: SearchStage) -> str:
     query = filters.model_dump_json(exclude={"cursor", "limit"})
-    return sha256(f"{RANKING_VERSION}:{query}".encode()).hexdigest()
+    return sha256(f"{RANKING_VERSION}:{stage.value}:{query}".encode()).hexdigest()
 
 
 def decode_cursor(value: str, generation: UUID, expected: str) -> Cursor:
@@ -116,7 +122,73 @@ def decode_cursor(value: str, generation: UUID, expected: str) -> Cursor:
     return cursor
 
 
-async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPage:
+def text_match(
+    query_text: str, stage: SearchStage, relevance: bool
+) -> tuple[ColumnElement[bool], ColumnElement[int], ColumnElement[int], ColumnElement[int]]:
+    simple = literal_column("'simple'::regconfig", type_=String)
+    english = literal_column("'english'::regconfig", type_=String)
+    alternatives = query_alternatives(query_text, stage)
+    matches: list[ColumnElement[bool]] = []
+    scores: list[ColumnElement[float]] = []
+    phrases: list[ColumnElement[bool]] = []
+    for index, term in enumerate((query_text, *alternatives)):
+        primary = func.websearch_to_tsquery(simple, term)
+        stemmed = func.websearch_to_tsquery(english, term)
+        simple_match = and_(
+            func.querytree(primary).not_in(("", "T")), Document.simple_vector.bool_op("@@")(primary)
+        )
+        english_match = and_(
+            func.querytree(stemmed).not_in(("", "T")),
+            Document.english_vector.bool_op("@@")(stemmed),
+        )
+        matches.extend((simple_match, english_match))
+        if relevance:
+            weight = 1.0 if index == 0 else 0.78
+            scores.extend(
+                (
+                    weight
+                    * case(
+                        (simple_match, func.ts_rank_cd(Document.simple_vector, primary, 32)),
+                        else_=0,
+                    ),
+                    weight
+                    * case(
+                        (english_match, func.ts_rank_cd(Document.english_vector, stemmed, 32)),
+                        else_=0,
+                    ),
+                )
+            )
+            if index == 0 or stage >= SearchStage.RANKED:
+                phrases.append(
+                    func.to_tsvector(simple, Document.title_tokens).bool_op("@@")(
+                        func.phraseto_tsquery(simple, term)
+                    )
+                )
+    if (
+        stage >= SearchStage.TRIGRAM
+        and plain_query(query_text)
+        and 4 <= len(query_text) <= 48
+        and len(query_text.split()) <= 3
+    ):
+        similarity = func.public.word_similarity(query_text, Document.title_tokens)
+        fuzzy = and_(
+            Document.title_tokens.bool_op("OPERATOR(public.%>)")(query_text),
+            similarity >= 0.68,
+        )
+        matches.append(fuzzy)
+        if relevance:
+            scores.append(case((fuzzy, 0.10 * similarity), else_=0))
+    if not relevance:
+        return or_(*matches), literal(0), literal(0), literal(0)
+    exact = case((Document.title_tokens == query_text, 1), else_=0)
+    phrase = case((or_(*phrases), 1), else_=0)
+    rank = cast(100_000 * func.greatest(*scores), Integer)
+    return or_(*matches), exact, phrase, rank
+
+
+async def search_jobs(
+    session: AsyncSession, filters: SearchFilters, *, stage: SearchStage = SearchStage.RANKED
+) -> SearchPage:
     generation = await session.scalar(
         select(IntelligenceState.generation)
         .where(IntelligenceState.id == 1)
@@ -126,52 +198,17 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
         if filters.cursor is not None:
             raise CursorError("Search cursor has expired")
         return SearchPage(items=[], next_cursor=None)
-    expected = fingerprint(filters)
+    expected = fingerprint(filters, stage)
     cursor = decode_cursor(filters.cursor, generation, expected) if filters.cursor else None
 
-    query_text = matching_text(filters.q or "")
+    query_text = normalized_query(filters.q or "", stage)
     lexical = bool(query_text)
     relevance = lexical and filters.sort == "relevance"
     exact: ColumnElement[int] = literal(0)
     phrase: ColumnElement[int] = literal(0)
     rank: ColumnElement[int] = literal(0)
     if lexical:
-        simple = literal_column("'simple'::regconfig", type_=String)
-        english = literal_column("'english'::regconfig", type_=String)
-        primary = func.websearch_to_tsquery(simple, query_text)
-        stemmed = func.websearch_to_tsquery(english, query_text)
-        simple_match = and_(
-            func.querytree(primary).not_in(("", "T")), Document.simple_vector.bool_op("@@")(primary)
-        )
-        english_match = and_(
-            func.querytree(stemmed).not_in(("", "T")),
-            Document.english_vector.bool_op("@@")(stemmed),
-        )
-        if relevance:
-            exact = case((Document.title_tokens == query_text, 1), else_=0)
-            phrase = case(
-                (
-                    func.to_tsvector(simple, Document.title_tokens).bool_op("@@")(
-                        func.phraseto_tsquery(simple, query_text)
-                    ),
-                    1,
-                ),
-                else_=0,
-            )
-            rank = cast(
-                100_000
-                * func.greatest(
-                    case(
-                        (simple_match, func.ts_rank_cd(Document.simple_vector, primary, 32)),
-                        else_=0,
-                    ),
-                    case(
-                        (english_match, func.ts_rank_cd(Document.english_vector, stemmed, 32)),
-                        else_=0,
-                    ),
-                ),
-                Integer,
-            )
+        match, exact, phrase, rank = text_match(query_text, stage, relevance)
 
     posting_id: ColumnElement[UUID] = Document.representative_job_id.expression
     if filters.provider is not None or filters.status is not None:
@@ -240,7 +277,7 @@ async def search_jobs(session: AsyncSession, filters: SearchFilters) -> SearchPa
     if filters.status is None or filters.status in {JobStatus.NEW, JobStatus.ACTIVE}:
         query = query.where(Document.has_open_members.is_(True))
     if lexical:
-        query = query.where(or_(simple_match, english_match))
+        query = query.where(match)
     if filters.company is not None:
         query = query.where(Company.slug == filters.company)
     if filters.discovered_from is not None:

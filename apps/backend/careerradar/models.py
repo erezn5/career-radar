@@ -257,6 +257,12 @@ class IntelligenceDocument(Base):
         sa.Index("ix_intelligence_english", "english_vector", postgresql_using="gin"),
         sa.Index("ix_intelligence_localities", "locality_ids", postgresql_using="gin"),
         sa.Index("ix_intelligence_categories", "categories", postgresql_using="gin"),
+        sa.Index(
+            "ix_intelligence_title_trgm",
+            "title_tokens",
+            postgresql_using="gin",
+            postgresql_ops={"title_tokens": "public.gin_trgm_ops"},
+        ),
         sa.Index("ix_intelligence_discovery", "has_open_members", "discovered_at", "canonical_id"),
     )
 
