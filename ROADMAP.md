@@ -37,7 +37,7 @@ For the authorized pilot, derive success, completeness, per-source latency, disc
 | Phase 2.2 search and Phase 3.0 frontend foundation | Integrated | [PR #7](https://github.com/erezn5/career-radar/pull/7), [post-merge CI](https://github.com/erezn5/career-radar/actions/runs/48750626061) and [search evaluation](docs/phase-2-2-quality.md) |
 | Phase 3.1 candidate workspace and Phase 3.1.1 stabilization | Integrated for local synthetic use | [PR #8](https://github.com/erezn5/career-radar/pull/8) and [stabilization evidence](docs/phase-3-1-1-stabilization.md) |
 
-Maintain `main` as the tested engineering baseline for subsequent work. Phase 3.2 implementation and local synthetic acceptance are complete on a short-lived feature branch; remote review, CI, and merge are pending. Search quality thresholds, live ATS authorization, commercial data rights, and production readiness remain separate open gates.
+Maintain `main` as the tested engineering baseline for subsequent work. Phase 3.2 is integrated for local synthetic-data development. Search quality thresholds, live ATS authorization, commercial data rights, and production readiness remain separate open gates.
 
 ## Phase 3.2 — Local read-only admin control plane
 
@@ -45,8 +45,8 @@ The approved scope replaces the fictional operations page with a read-only works
 
 Acceptance gates remain independent: engineering readiness covers API/UI, security boundary, migration status and CI; search quality remains governed by its separate evaluation thresholds; live data requires source-specific permission; commercial use requires explicit rights; production requires a separate operational and deployment approval. A Phase 3.2 engineering merge does not pass those other gates.
 
-Local evidence: [Phase 3.2 acceptance report](docs/phase-3-2-acceptance.md), 99 backend tests, 9 component tests, and 16 full-stack Playwright scenarios pass. Remote checks and post-merge verification remain required.
+Acceptance: [Phase 3.2 report](docs/phase-3-2-acceptance.md), [PR #10](https://github.com/erezn5/career-radar/pull/10), and post-merge [Backend CI](https://github.com/erezn5/career-radar/actions/runs/48784198525) and [Frontend CI](https://github.com/erezn5/career-radar/actions/runs/48784198589) are green. Local verification passed 99 backend tests, 9 component tests, and 16 full-stack Playwright scenarios. Main has no configured branch protection or repository rulesets; this is recorded for owner follow-up.
 
 ## Phase 3.3 — Authentication and authorization
 
-Candidate scope for a later approved milestone: authenticate users and define role-based access for operational views and any future write workflows. Keep Phase 3.2 read-only until that work is separately reviewed. Do not expose administrative routes publicly based on navigation visibility or server-rendered UI alone.
+Candidate scope for a later approved milestone: authenticate users and define role-based access for operational views and any future write workflows. Keep Phase 3.2 read-only until that work is separately reviewed. Do not expose administrative routes publicly based on navigation visibility or server-rendered UI alone. Engineering design work may proceed; production access remains NO-GO until authentication, authorization, and branch protection are addressed.
