@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from careerradar.intelligence.query_language import SearchStage
 from careerradar.intelligence.search import SearchFilters, search_jobs
 from careerradar.models import CanonicalMembership, CareerSource, Job
 
@@ -55,7 +56,9 @@ def ratio(numerator: int, denominator: int) -> float | None:
     return numerator / denominator if denominator else None
 
 
-async def evaluate(session: AsyncSession, labels: Evaluation) -> dict[str, object]:
+async def evaluate(
+    session: AsyncSession, labels: Evaluation, *, stage: SearchStage = SearchStage.RANKED
+) -> dict[str, object]:
     rows = (
         (
             await session.execute(
@@ -83,7 +86,9 @@ async def evaluate(session: AsyncSession, labels: Evaluation) -> dict[str, objec
     query_failures: list[dict[str, object]] = []
     precision5, precision10, recall, reciprocal, scores = [], [], [], [], []
     timings = []
+    attainable_recall: list[float] = []
     zero_results = 0
+    answerable_zero = 0
     try:
         truth_by_id = (
             {posting_id: labels.truth[key] for key, (posting_id, _) in by_posting.items()}
@@ -118,7 +123,7 @@ async def evaluate(session: AsyncSession, labels: Evaluation) -> dict[str, objec
                 relevance[opportunity] = max(relevance.get(opportunity, 0), grade)
             started = perf_counter()
             filters = query.filters.model_copy(update={"q": query.q, "limit": 10, "cursor": None})
-            page = await search_jobs(session, filters)
+            page = await search_jobs(session, filters, stage=stage)
             timings.append((perf_counter() - started) * 1000)
             zero_results += not page.items
             seen: set[str] = set()
@@ -128,9 +133,12 @@ async def evaluate(session: AsyncSession, labels: Evaluation) -> dict[str, objec
                 grades.append(0 if opportunity in seen else relevance.get(opportunity, 0))
                 seen.add(opportunity)
             if relevance:
+                answerable_zero += not page.items
                 precision5.append(sum(grade > 0 for grade in grades[:5]) / 5)
                 precision10.append(sum(grade > 0 for grade in grades) / 10)
                 recall.append(sum(grade > 0 for grade in grades) / len(relevance))
+                if len(relevance) <= 12:
+                    attainable_recall.append(recall[-1])
                 reciprocal.append(
                     next((1 / rank for rank, grade in enumerate(grades, 1) if grade), 0)
                 )
@@ -166,9 +174,12 @@ async def evaluate(session: AsyncSession, labels: Evaluation) -> dict[str, objec
         "precision_at_5": mean(precision5) if scores else None,
         "precision_at_10": mean(precision10) if scores else None,
         "recall_at_10": mean(recall) if scores else None,
+        "attainable_recall_at_10": mean(attainable_recall) if attainable_recall else None,
+        "attainable_queries": len(attainable_recall),
         "mrr": mean(reciprocal) if scores else None,
         "ndcg_at_10": round(mean(scores), 6) if scores else None,
         "zero_result_rate": zero_results / len(timings),
+        "answerable_zero_result_rate": ratio(answerable_zero, len(scores)),
         "query_latency_p50_ms": round(median(timings), 3),
         "query_latency_p95_ms": round(sorted(timings)[ceil(0.95 * len(timings)) - 1], 3),
         "pair_failures": pair_failures,

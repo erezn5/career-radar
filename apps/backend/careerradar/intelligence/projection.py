@@ -12,13 +12,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from careerradar.domain import JobStatus
-from careerradar.intelligence.normalization import (
-    LOCALITIES,
-    RULE_VERSION,
-    classify,
-    matching_text,
-    plain_text,
-)
+from careerradar.intelligence.normalization import LOCALITIES, classify, plain_text
+from careerradar.intelligence.query_language import normalized_search_text
 from careerradar.models import (
     CanonicalJob,
     CanonicalMembership,
@@ -30,6 +25,7 @@ from careerradar.models import (
 )
 
 PROJECTION_LOCK = 6174126937100201
+DEDUPE_RULE_VERSION = "3"
 TRACKING_PARAMETERS = frozenset(
     {"utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term"}
 )
@@ -41,25 +37,89 @@ class Candidate:
     company_id: UUID
     identity: FixtureIdentity
 
-    def group_key(self) -> tuple[UUID, str, str]:
-        # A requisition namespace is an explicit assertion made by the fixture author.
+    @property
+    def requisition(self) -> tuple[str, str] | None:
         if self.identity.namespace and self.identity.requisition:
-            return (
-                self.company_id,
-                "requisition",
-                f"{self.identity.namespace}:{self.identity.requisition}",
+            return self.identity.namespace, self.identity.requisition
+        return None
+
+    def posting_target(self) -> str | None:
+        target = urlsplit(self.job.posting_url)
+        parts = target.path.strip("/").split("/")
+        if target.scheme != "https" or not target.hostname or len(parts) < 2:
+            return None
+        if parts[-1].casefold() in {"apply", "careers", "job", "jobs", "openings", "search"}:
+            return None
+        # A synthetic employer can expose the same slug under its job and apply routes.
+        path = target.path
+        if (
+            target.hostname.endswith(".example")
+            and len(parts) == 2
+            and parts[0] in {"jobs", "apply"}
+            and not path.endswith("/")
+        ):
+            path = f"/jobs/{parts[1]}"
+        params: dict[str, list[str]] = defaultdict(list)
+        for key, value in parse_qsl(target.query, keep_blank_values=True):
+            if key not in TRACKING_PARAMETERS:
+                params[key].append(value)
+        return urlunsplit(
+            (
+                target.scheme,
+                target.netloc,
+                path,
+                urlencode(sorted(params.items()), doseq=True),
+                target.fragment,
             )
-        if self.identity.verified_apply_url:
-            target = urlsplit(self.job.posting_url)
-            # Keep the order of repeated values for APIs with first-value semantics.
-            params: dict[str, list[str]] = defaultdict(list)
-            for key, value in parse_qsl(target.query, keep_blank_values=True):
-                if key not in TRACKING_PARAMETERS:
-                    params[key].append(value)
-            query = urlencode(sorted(params.items()), doseq=True)
-            url = urlunsplit((target.scheme, target.netloc, target.path, query, target.fragment))
-            return self.company_id, "application_url", url
-        return self.company_id, "source_posting", str(self.job.id)
+        )
+
+
+def corroborated_groups(
+    candidates: list[Candidate],
+) -> list[tuple[str, str, list[Candidate]]]:
+    targets: dict[tuple[UUID, str], list[Candidate]] = defaultdict(list)
+    groups = []
+    for candidate in candidates:
+        target = candidate.posting_target()
+        if target is None:
+            groups.append(("source_posting", str(candidate.job.id), [candidate]))
+        else:
+            targets[candidate.company_id, target].append(candidate)
+
+    for (_, target), members in targets.items():
+        by_requisition: dict[tuple[str, str], list[Candidate]] = defaultdict(list)
+        namespaces: dict[str, set[str]] = defaultdict(set)
+        for member in members:
+            if member.requisition is not None:
+                namespace, requisition = member.requisition
+                by_requisition[namespace, requisition].append(member)
+                namespaces[namespace].add(requisition)
+
+        # Shared targets cannot resolve competing records from the same board or namespace.
+        if len({member.job.source_id for member in members}) != len(members) or any(
+            len(values) > 1 for values in namespaces.values()
+        ):
+            groups.extend(("source_posting", str(member.job.id), [member]) for member in members)
+            continue
+
+        assigned: set[UUID] = set()
+        verified = [member for member in members if member.identity.verified_apply_url]
+        if len(verified) > 1:
+            groups.append(("verified_application_url", target, verified))
+            assigned.update(member.job.id for member in verified)
+        for (namespace, requisition), postings in by_requisition.items():
+            remaining = [member for member in postings if member.job.id not in assigned]
+            if len(remaining) > 1:
+                groups.append(
+                    ("requisition_and_target", f"{namespace}:{requisition} {target}", remaining)
+                )
+                assigned.update(member.job.id for member in remaining)
+        groups.extend(
+            ("source_posting", str(member.job.id), [member])
+            for member in members
+            if member.job.id not in assigned
+        )
+    return groups
 
 
 async def lock_projection(session: AsyncSession) -> None:
@@ -80,7 +140,9 @@ def build_document(root_id: UUID, members: list[Candidate], now: datetime) -> In
     job = max(eligible, key=lambda item: (item.last_verified_at, item.id))
     description = plain_text(job.description_html)
     signals = classify(job.title, job.locations, description)
-    alternate_titles = sorted({matching_text(item.title) for item in eligible if item.id != job.id})
+    alternate_titles = sorted(
+        {normalized_search_text(item.title) for item in eligible if item.id != job.id}
+    )
     locations = sorted({location for item in eligible for location in item.locations})
     location_signals = (
         classify(job.title, locations, description)
@@ -102,10 +164,10 @@ def build_document(root_id: UUID, members: list[Candidate], now: datetime) -> In
         canonical_id=root_id,
         representative_job_id=job.id,
         title=job.title,
-        title_tokens=signals.title,
-        aliases=" ".join((signals.aliases, *alternate_titles)),
-        facets=matching_text(facets),
-        body=matching_text(description),
+        title_tokens=normalized_search_text(job.title),
+        aliases=" ".join((normalized_search_text(signals.aliases), *alternate_titles)),
+        facets=normalized_search_text(facets),
+        body=normalized_search_text(description),
         locations=locations,
         locality_ids=list(location_signals.locality_ids),
         country=location_signals.country,
@@ -126,7 +188,6 @@ def build_document(root_id: UUID, members: list[Candidate], now: datetime) -> In
 async def rebuild_company_batch(
     session: AsyncSession, company_ids: tuple[UUID, ...], now: datetime
 ) -> dict[str, int]:
-    groups: dict[tuple[UUID, str, str], list[Candidate]] = defaultdict(list)
     postings = (
         await session.execute(
             select(Job, CareerSource.company_id, FixtureIdentity)
@@ -135,9 +196,9 @@ async def rebuild_company_batch(
             .where(CareerSource.synthetic.is_(True), CareerSource.company_id.in_(company_ids))
         )
     ).tuples()
-    for job, company_id, identity in postings:
-        candidate = Candidate(job, company_id, identity)
-        groups[candidate.group_key()].append(candidate)
+    groups = corroborated_groups(
+        [Candidate(job, company_id, identity) for job, company_id, identity in postings]
+    )
 
     canonical_query = select(CanonicalJob).where(CanonicalJob.company_id.in_(company_ids))
     canonicals = {row.anchor_job_id: row for row in await session.scalars(canonical_query)}
@@ -150,7 +211,7 @@ async def rebuild_company_batch(
             .where(CanonicalMembership.ended_at.is_(None), CanonicalJob.company_id.in_(company_ids))
         )
     }
-    for members in groups.values():
+    for _, _, members in groups:
         for candidate in members:
             job_id = candidate.job.id
             if job_id not in canonicals:
@@ -163,7 +224,7 @@ async def rebuild_company_batch(
 
     documents = []
     additions = []
-    for (_, method, evidence), members in groups.items():
+    for method, evidence, members in groups:
         anchor = min(
             members,
             key=lambda item: (
@@ -187,7 +248,7 @@ async def rebuild_company_batch(
                     root.id,
                     method,
                     evidence,
-                    RULE_VERSION,
+                    DEDUPE_RULE_VERSION,
                 ):
                     continue
                 prior.ended_at = now
@@ -198,7 +259,7 @@ async def rebuild_company_batch(
                     started_at=now,
                     method=method,
                     evidence_reference=evidence,
-                    rule_version=RULE_VERSION,
+                    rule_version=DEDUPE_RULE_VERSION,
                 )
             )
         documents.append(build_document(root.id, members, now))
@@ -216,7 +277,7 @@ async def rebuild_company_batch(
     )
     session.add_all(documents)
     await session.flush()
-    count = sum(len(members) for members in groups.values())
+    count = sum(len(members) for _, _, members in groups)
     return {
         "source_postings": count,
         "canonical_jobs": len(groups),
