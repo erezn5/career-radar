@@ -40,4 +40,12 @@ Operational routes are disabled by default. Enablement additionally requires a l
 
 ## Remaining acceptance gates
 
-Remote PR CI, independent remote branch-protection visibility, and merge/post-merge CI remain pending. Live provider authorization, search-quality thresholds, commercial data rights, authentication/RBAC, and production readiness remain separate gates.
+## Remote integration
+
+- PR [#10](https://github.com/erezn5/career-radar/pull/10) merged as `9894b9f9d9210949c30f97d27beafa787c70d504`.
+- Feature commit `b2cf50f528ea21ea317d06bddb1344d9e4c5f0cd`: [Backend CI run 48782689015](https://github.com/erezn5/career-radar/actions/runs/48782689015) passed `verify` and `dependency-audit`; [Frontend CI run 48782689014](https://github.com/erezn5/career-radar/actions/runs/48782689014) passed `frontend` and `full-stack` and uploaded Playwright evidence artifacts.
+- Post-merge main: [Backend CI run 48784198525](https://github.com/erezn5/career-radar/actions/runs/48784198525) passed `verify` and `dependency-audit`; [Frontend CI run 48784198589](https://github.com/erezn5/career-radar/actions/runs/48784198589) passed `frontend` and `full-stack` and uploaded Playwright evidence artifacts.
+- The fetched `origin/main` SHA is `9894b9f9d9210949c30f97d27beafa787c70d504`.
+- GitHub returned 404 for `GET /branches/main/protection`, and the repository rulesets endpoint returned zero rulesets. No branch protection enforcement is configured. No protection setting was changed.
+
+Live provider authorization, search-quality thresholds, commercial data rights, authentication/RBAC, and production readiness remain separate gates. Phase 3.2 engineering acceptance does not authorize live collection or production use.
