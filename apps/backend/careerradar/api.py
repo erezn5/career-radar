@@ -17,6 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from careerradar.config import Settings
 from careerradar.db import SCHEMA_REVISION, create_engine, create_sessions
 from careerradar.domain import Completeness, JobStatus, Provider, RunStatus, Trigger
+from careerradar.intelligence.candidate import (
+    CandidateCompany,
+    CandidateOverview,
+    CandidatePosting,
+    candidate_companies,
+    candidate_overview,
+    candidate_posting,
+)
 from careerradar.intelligence.search import CursorError, SearchFilters, SearchPage, search_jobs
 from careerradar.logging import configure_logging
 from careerradar.models import CareerSource, CollectionRun, Company, Job
@@ -287,6 +295,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return await search_jobs(session, filters)
         except CursorError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @application.get(
+        "/api/v1/intelligence/jobs/{posting_id}", dependencies=[Depends(require_job_intelligence)]
+    )
+    async def intelligence_posting(posting_id: UUID, session: Session) -> CandidatePosting:
+        posting = await candidate_posting(session, posting_id)
+        if posting is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return posting
+
+    @application.get(
+        "/api/v1/intelligence/companies", dependencies=[Depends(require_job_intelligence)]
+    )
+    async def intelligence_companies(session: Session) -> list[CandidateCompany]:
+        return await candidate_companies(session)
+
+    @application.get(
+        "/api/v1/intelligence/overview", dependencies=[Depends(require_job_intelligence)]
+    )
+    async def intelligence_overview(session: Session) -> CandidateOverview:
+        return await candidate_overview(session)
 
     @application.get("/api/v1/collection-runs")
     async def runs(

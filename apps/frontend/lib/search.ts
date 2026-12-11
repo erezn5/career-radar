@@ -1,104 +1,111 @@
-type QueryInput = Record<string, string | string[] | undefined>;
+import { z } from "zod";
+import { arrangements, categories, levels, providers } from "./contracts";
 
-export const filterOptions = {
-  category: [
-    ["software", "Software engineering"],
-    ["data", "Data"],
-    ["infrastructure", "Infrastructure"],
-    ["security", "Security"],
-    ["product", "Product"],
-    ["design", "Design"],
-    ["quality", "Quality assurance"],
-  ],
-  locality_id: [
-    ["5000", "Tel Aviv-Yafo"],
-    ["4000", "Haifa"],
-    ["3000", "Jerusalem"],
-    ["7900", "Petah Tikva"],
-    ["8600", "Ramat Gan"],
-    ["9000", "Be’er Sheva"],
-  ],
-  seniority: [
-    ["intern", "Internship"],
-    ["junior", "Junior"],
-    ["mid", "Mid-level"],
-    ["senior", "Senior"],
-    ["staff", "Staff"],
-    ["principal", "Principal"],
-    ["manager", "Manager"],
-    ["director", "Director"],
-    ["executive", "Executive"],
-  ],
-  arrangement: [["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"]],
-  provider: [["greenhouse", "Greenhouse"], ["lever", "Lever"], ["ashby", "Ashby"]],
-} as const;
-
-const statuses = ["new", "active", "closed"] as const;
-type Status = (typeof statuses)[number];
-type Filter = keyof typeof filterOptions;
-
-export type Query = Partial<Record<Filter | "q" | "cursor", string>> & {
-  status?: Status;
-  sort?: "relevance" | "newest";
+export const cities = [
+  "5000",
+  "4000",
+  "3000",
+  "7900",
+  "8600",
+  "9000",
+  "6400",
+  "8700",
+] as const;
+export const choices = {
+  category: categories,
+  seniority: levels,
+  locality_id: cities,
+  arrangement: arrangements,
+  provider: providers,
 };
-
-export type Job = {
-  canonical_id: string;
-  posting_id: string;
-  company_slug: string;
-  provider: string;
-  status: string;
-  first_seen_at: string;
-  source_published_at: string | null;
-  canonical_discovered_at: string;
-  title: string;
-  posting_url: string;
-  locations: string[];
-  locality_ids: number[];
-  arrangement: string | null;
-  seniority: string | null;
-  categories: string[];
+export type SelectFilter = keyof typeof choices;
+export type Query = Partial<
+  Record<
+    | SelectFilter
+    | "q"
+    | "cursor"
+    | "company"
+    | "discovered_from"
+    | "discovered_through",
+    string
+  >
+> & {
+  status?: "new" | "active" | "closed";
+  sort?: "newest" | "relevance";
 };
-
-export type ResultPage = { items: Job[]; next_cursor: string | null };
+export type QueryInput = Record<string, string | string[] | undefined>;
+export type Locale = "en" | "he";
+export const isLocale = (value: string): value is Locale =>
+  value === "en" || value === "he";
 
 export function parseQuery(input: QueryInput): Query {
+  const get = (key: string) => {
+    const value = input[key];
+    return Array.isArray(value) ? value[0] : value;
+  };
   const result: Query = {};
-  const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
-  const q = first(input.q)?.trim().slice(0, 200);
+  const q = get("q")?.trim().slice(0, 240);
   if (q && !q.includes("\0")) result.q = q;
-  const rawStatus = first(input.status);
-  const status = statuses.find((value) => value === rawStatus);
-  if (status) result.status = status;
-  if (first(input.sort) === "newest") result.sort = "newest";
-  const cursor = first(input.cursor);
+  const status = get("status");
+  if (status === "new" || status === "active" || status === "closed")
+    result.status = status;
+  if (get("sort") === "newest") result.sort = "newest";
+  const cursor = get("cursor");
   if (cursor && /^[A-Za-z0-9_-]{1,512}$/.test(cursor)) result.cursor = cursor;
-  for (const key of Object.keys(filterOptions) as Filter[]) {
-    const value = first(input[key]);
-    if (value && filterOptions[key].some(([id]) => id === value)) result[key] = value;
+  const company = get("company");
+  if (company && /^[a-z0-9-]{1,100}$/.test(company)) result.company = company;
+  for (const key of ["discovered_from", "discovered_through"] as const) {
+    const parsed = z.iso.date().safeParse(get(key));
+    if (parsed.success) result[key] = parsed.data;
+  }
+  for (const key of Object.keys(choices) as SelectFilter[]) {
+    const value = get(key);
+    if (value && (choices[key] as readonly string[]).includes(value))
+      result[key] = value;
   }
   return result;
 }
 
+export function selectedPosting(value: QueryInput[string]) {
+  return z.uuid().safeParse(value).data;
+}
+
 export function queryString(query: Query) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
+  for (const [key, value] of Object.entries(query).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     if (value) params.set(key, value);
   }
   return params;
 }
 
-export function resultLink(current: Query, changes: Partial<Query> = {}) {
-  const params = queryString({ ...current, cursor: undefined, ...changes });
-  return params.size === 0 ? "/" : `/?${params.toString()}`;
-}
-
-export function labelFor(filter: Filter, value: string | null) {
-  return filterOptions[filter].find(([id]) => id === value)?.[1];
+export function jobsLink(locale: Locale, query: Query = {}, posting?: string) {
+  const params = queryString(query);
+  if (posting) params.set("job", posting);
+  return params.size ? `/${locale}/jobs?${params}` : `/${locale}/jobs`;
 }
 
 export function companyName(slug: string) {
-  return slug.replace(/^fixture-/, "").split("-").map(
-    (part) => part.charAt(0).toUpperCase() + part.slice(1),
-  ).join(" ");
+  return slug
+    .replace(/^fixture-/, "")
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export function safeApplicationUrl(value: string) {
+  const url = URL.parse(value);
+  return url?.protocol === "https:" && !url.username && !url.password
+    ? url.href
+    : null;
+}
+
+export function displayDate(locale: Locale, date: string, compact = false) {
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    ...(compact ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(new Date(date));
 }
