@@ -6,6 +6,7 @@ export default defineConfig(
     ".next/**",
     "next-env.d.ts",
     "playwright-report/**",
+    "playwright-server-logs/**",
     "test-results/**",
   ]),
   tseslint.configs.recommended,

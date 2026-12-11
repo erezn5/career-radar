@@ -17,6 +17,20 @@ async function capture(page: Page, name: string) {
   });
 }
 
+async function expectNoOverflow(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+      })),
+    )
+    .toEqual({
+      viewport: page.viewportSize()!.width,
+      content: page.viewportSize()!.width,
+    });
+}
+
 async function accessible(page: Page) {
   const violations = (
     await new AxeBuilder({ page })
@@ -29,11 +43,7 @@ async function accessible(page: Page) {
       targets: nodes.map(({ target }) => target),
     })),
   ).toEqual([]);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  await expectNoOverflow(page);
 }
 
 test("English dashboard, search results and browser health", async ({
@@ -184,16 +194,43 @@ test("@stack PostgreSQL and FastAPI search, details and candidate contracts", as
   await expect(
     page.getByText("Local backend · synthetic data", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("link", { name: "Senior Backend Software Engineer" })
-    .click();
+  const postingLink = page.getByRole("link", {
+    name: "Senior Backend Software Engineer",
+  });
+  await expect(postingLink).toBeVisible();
+  await expectNoOverflow(page);
+  await postingLink.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("job") === original.posting_id &&
+      url.hash === "#details",
+  );
+  const detailPanel = page.getByRole("complementary", { name: "Job details" });
   await expect(
-    page.getByText("Build a C++ storage engine.", { exact: true }),
+    detailPanel.getByRole("heading", { name: original.title }),
   ).toBeVisible();
+  await expect(
+    detailPanel.getByText("Build a C++ storage engine.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText("Build a C++ storage engine.", { exact: true })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await expectNoOverflow(page);
   await capture(page, "backend-job-details");
+
   await page.goto(`${backend}/en/jobs`);
-  await page.getByRole("link", { name: "Next page" }).click();
-  await expect(page.getByRole("link", { name: "First page" })).toBeVisible();
+  const pager = page.getByRole("navigation", { name: "Results pages" });
+  const next = pager.getByRole("link", { name: "Next page" });
+  await expect(next).toBeVisible();
+  await expectNoOverflow(page);
+  const nextHref = await next.getAttribute("href");
+  expect(nextHref).toContain("cursor=");
+  await next.click();
+  await expect(page).toHaveURL(new URL(nextHref!, backend).href);
+  await expect(pager.getByRole("link", { name: "First page" })).toBeVisible();
+  await expectNoOverflow(page);
 });
 
 test("@stack combined backend filters, locale and canonical pagination", async ({

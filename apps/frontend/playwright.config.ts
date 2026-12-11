@@ -2,8 +2,11 @@ import { defineConfig } from "@playwright/test";
 
 const stack = Boolean(process.env.CAREERRADAR_TEST_DATABASE_URL);
 const apiPort = process.env.CAREERRADAR_TEST_API_PORT ?? "8181";
+const logs = "playwright-server-logs";
+const logged = (name: string, command: string) =>
+  `mkdir -p ${logs} && (${command}) > ${logs}/${name}.log 2>&1`;
 const frontend = (port: number, mode: string, target?: string) => ({
-  command: `npm run start -- --port ${port}`,
+  command: logged(`next-${port}`, `exec npm run start -- --port ${port}`),
   url: `http://127.0.0.1:${port}/en`,
   env: {
     CAREERRADAR_DATA_MODE: mode,
@@ -18,9 +21,12 @@ export default defineConfig({
   grepInvert: stack ? undefined : /@stack/,
   fullyParallel: true,
   workers: 2,
+  retries: 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://127.0.0.1:3101",
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
     reducedMotion: "reduce",
   },
   projects: [
@@ -40,7 +46,10 @@ export default defineConfig({
     ...(stack
       ? [
           {
-            command: "cd ../.. && sh checks/candidate-api.sh",
+            command: logged(
+              "fastapi",
+              "cd ../.. && exec sh checks/candidate-api.sh",
+            ),
             url: `http://127.0.0.1:${apiPort}/ready`,
             timeout: 120_000,
           },

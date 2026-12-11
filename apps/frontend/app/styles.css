@@ -683,7 +683,7 @@ td {
   }
   .masthead-inner {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 0.6rem;
     padding-block: 0.55rem;
   }
@@ -691,10 +691,18 @@ td {
     grid-column: 2;
     grid-row: 1;
     gap: 0.3rem;
+    min-inline-size: 0;
+    margin-inline-start: 0;
+    justify-content: end;
   }
   .environment {
     font-size: 0.66rem;
     padding-inline: 0.4rem;
+    white-space: normal;
+  }
+  .environment i,
+  .language {
+    flex: none;
   }
   .main-nav {
     grid-column: 1 / -1;

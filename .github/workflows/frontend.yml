@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   push:
-    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
+    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
   pull_request:
-    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
+    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
 
 permissions:
   contents: read
@@ -34,6 +34,22 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm audit --audit-level=moderate
+      - name: Sanitize synthetic service logs
+        id: sanitize
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: python3 checks/sanitize-playwright-logs.py
+      - name: Upload Playwright evidence
+        if: ${{ always() && steps.sanitize.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-frontend-${{ github.run_attempt }}
+          path: |
+            apps/frontend/playwright-report/
+            apps/frontend/test-results/
+            apps/frontend/playwright-server-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   full-stack:
     runs-on: ubuntu-24.04
@@ -75,3 +91,19 @@ jobs:
         working-directory: apps/frontend
         env:
           CAREERRADAR_TEST_DATABASE_URL: postgresql+psycopg://careerradar@127.0.0.1:${{ job.services.postgres.ports[5432] }}/careerradar_test
+      - name: Sanitize synthetic service logs
+        id: sanitize
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: python3 checks/sanitize-playwright-logs.py
+      - name: Upload Playwright evidence
+        if: ${{ always() && steps.sanitize.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-full-stack-${{ github.run_attempt }}
+          path: |
+            apps/frontend/playwright-report/
+            apps/frontend/test-results/
+            apps/frontend/playwright-server-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
