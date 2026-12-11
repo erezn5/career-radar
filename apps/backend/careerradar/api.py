@@ -14,6 +14,22 @@ from sqlalchemy import Select, exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from careerradar.admin import (
+    AdminOverview,
+    AdminPage,
+    AnomalyRow,
+    CompanyRow,
+    QualityReport,
+    RunRow,
+    SourceRow,
+    SystemHealth,
+    anomaly_rows,
+    diagnostic_codes,
+    event_counts,
+    quality_report,
+    stale_source_count,
+)
+from careerradar.admin import overview as admin_overview
 from careerradar.config import Settings
 from careerradar.db import SCHEMA_REVISION, create_engine, create_sessions
 from careerradar.domain import Completeness, JobStatus, Provider, RunStatus, Trigger
@@ -25,9 +41,15 @@ from careerradar.intelligence.candidate import (
     candidate_overview,
     candidate_posting,
 )
+from careerradar.intelligence.fixtures import local_fixture_settings
 from careerradar.intelligence.search import CursorError, SearchFilters, SearchPage, search_jobs
 from careerradar.logging import configure_logging
-from careerradar.models import CareerSource, CollectionRun, Company, Job
+from careerradar.models import (
+    CareerSource,
+    CollectionRun,
+    Company,
+    Job,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +151,20 @@ async def require_job_intelligence(request: Request) -> None:
         raise HTTPException(status_code=404, detail="Not found")
 
 
+async def require_local_admin(request: Request) -> None:
+    client = request.client
+    forwarded = any(
+        header in request.headers for header in ("forwarded", "x-forwarded-for", "x-real-ip")
+    )
+    if (
+        not request.app.state.admin_workspace_enabled
+        or client is None
+        or client.host not in {"127.0.0.1", "::1", "localhost", "testclient"}
+        or forwarded
+    ):
+        raise HTTPException(status_code=404, detail="Not found")
+
+
 async def paginate[Item: ReadModel, Row: tuple[object, ...]](
     session: AsyncSession,
     query: Select[Row],
@@ -174,9 +210,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         config = settings or Settings()
         configure_logging(config.log_level)
+        admin_enabled = config.admin_workspace_enabled
+        if admin_enabled:
+            try:
+                local_fixture_settings(config)
+            except ValueError:
+                admin_enabled = False
+                logger.warning("local_admin_workspace_requires_loopback_database")
         engine = create_engine(config) if config.database_url else None
         application.state.sessions = create_sessions(engine) if engine else None
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
+        application.state.admin_workspace_enabled = admin_enabled
         application.state.database_timeout_seconds = config.database_timeout_seconds
         try:
             yield
@@ -354,6 +398,283 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             RunResponse,
             limit=limit,
             offset=offset,
+        )
+
+    @application.get("/api/v1/admin/overview", dependencies=[Depends(require_local_admin)])
+    async def admin_overview_route(session: Session) -> AdminOverview:
+        return await admin_overview(session)
+
+    @application.get("/api/v1/admin/companies", dependencies=[Depends(require_local_admin)])
+    async def admin_companies(
+        session: Session,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+        company: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    ) -> AdminPage[CompanyRow]:
+        latest = (
+            select(
+                CollectionRun.source_id.label("source_id"),
+                func.max(CollectionRun.finished_at).label("finished_at"),
+            )
+            .where(
+                CollectionRun.status == RunStatus.SUCCEEDED,
+                CollectionRun.completeness == Completeness.COMPLETE,
+            )
+            .group_by(CollectionRun.source_id)
+            .subquery()
+        )
+        query = (
+            select(
+                Company.id,
+                Company.slug,
+                Company.name,
+                func.array_agg(func.distinct(CareerSource.provider)).label("providers"),
+                func.count(func.distinct(CareerSource.id)).label("source_count"),
+                func.count(Job.id).label("total_jobs"),
+                func.count(Job.id)
+                .filter(Job.status.in_([JobStatus.NEW, JobStatus.ACTIVE]))
+                .label("active_jobs"),
+                func.max(latest.c.finished_at).label("last_successful_collection_at"),
+                func.bool_and(func.length(func.trim(CareerSource.permission_reference)) > 0).label(
+                    "authorization_recorded"
+                ),
+            )
+            .join(CareerSource, CareerSource.company_id == Company.id)
+            .outerjoin(Job, Job.source_id == CareerSource.id)
+            .outerjoin(latest, latest.c.source_id == CareerSource.id)
+            .where(CareerSource.synthetic.is_(True))
+            .group_by(Company.id, Company.slug, Company.name)
+        )
+        if company:
+            escaped_company = company.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            query = query.where(Company.slug.ilike(f"%{escaped_company}%", escape="\\"))
+        rows = list(
+            (
+                await session.execute(query.order_by(Company.slug).limit(limit + 1).offset(offset))
+            ).mappings()
+        )
+        items = [
+            CompanyRow(
+                id=row["id"],
+                slug=row["slug"],
+                name=row["name"],
+                providers=sorted(str(provider) for provider in row["providers"] if provider),
+                source_count=row["source_count"],
+                total_jobs=row["total_jobs"],
+                active_jobs=row["active_jobs"],
+                last_successful_collection_at=row["last_successful_collection_at"],
+                authorization_status="reference_recorded"
+                if row["authorization_recorded"]
+                else "missing_reference",
+            ).model_dump(mode="json")
+            for row in rows[:limit]
+        ]
+        return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
+
+    @application.get("/api/v1/admin/sources", dependencies=[Depends(require_local_admin)])
+    async def admin_sources(
+        session: Session,
+        company: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+        provider: Provider | None = None,
+        enabled: bool | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> AdminPage[SourceRow]:
+        latest_attempt = (
+            select(CollectionRun.source_id, func.max(CollectionRun.started_at).label("started_at"))
+            .group_by(CollectionRun.source_id)
+            .subquery()
+        )
+        latest_complete = (
+            select(
+                CollectionRun.source_id, func.max(CollectionRun.finished_at).label("finished_at")
+            )
+            .where(
+                CollectionRun.status == RunStatus.SUCCEEDED,
+                CollectionRun.completeness == Completeness.COMPLETE,
+            )
+            .group_by(CollectionRun.source_id)
+            .subquery()
+        )
+        latest_status = select(
+            CollectionRun.source_id,
+            CollectionRun.status,
+            CollectionRun.completeness,
+            func.row_number()
+            .over(
+                partition_by=CollectionRun.source_id,
+                order_by=(CollectionRun.started_at.desc(), CollectionRun.id.desc()),
+            )
+            .label("rank"),
+        ).subquery()
+        query = select(
+            CareerSource.id,
+            CareerSource.provider,
+            Company.slug.label("company_slug"),
+            Company.name.label("company_name"),
+            CareerSource.enabled,
+            CareerSource.synthetic,
+            latest_attempt.c.started_at.label("last_attempt_at"),
+            latest_complete.c.finished_at.label("last_complete_at"),
+            latest_status.c.status.label("snapshot_status"),
+            latest_status.c.completeness.label("snapshot_completeness"),
+            CareerSource.revision,
+            (func.length(func.trim(CareerSource.permission_reference)) > 0).label(
+                "authorization_recorded"
+            ),
+        ).join(Company, Company.id == CareerSource.company_id)
+        query = query.outerjoin(latest_attempt, latest_attempt.c.source_id == CareerSource.id)
+        query = query.outerjoin(latest_complete, latest_complete.c.source_id == CareerSource.id)
+        query = query.outerjoin(
+            latest_status,
+            (latest_status.c.source_id == CareerSource.id) & (latest_status.c.rank == 1),
+        )
+        query = query.where(CareerSource.synthetic.is_(True))
+        if company is not None:
+            query = query.where(Company.slug == company)
+        if provider is not None:
+            query = query.where(CareerSource.provider == provider)
+        if enabled is not None:
+            query = query.where(CareerSource.enabled.is_(enabled))
+        rows = list(
+            (
+                await session.execute(
+                    query.order_by(Company.slug, CareerSource.provider, CareerSource.id)
+                    .limit(limit + 1)
+                    .offset(offset)
+                )
+            ).mappings()
+        )
+        items = [
+            SourceRow(
+                id=row["id"],
+                provider=row["provider"],
+                company_slug=row["company_slug"],
+                company_name=row["company_name"],
+                enabled=row["enabled"],
+                synthetic=row["synthetic"],
+                last_attempt_at=row["last_attempt_at"],
+                last_complete_at=row["last_complete_at"],
+                snapshot_status=row["snapshot_status"],
+                snapshot_completeness=row["snapshot_completeness"],
+                revision=row["revision"],
+                authorization_status="reference_recorded"
+                if row["authorization_recorded"]
+                else "missing_reference",
+            ).model_dump(mode="json")
+            for row in rows[:limit]
+        ]
+        return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
+
+    @application.get("/api/v1/admin/collection-runs", dependencies=[Depends(require_local_admin)])
+    async def admin_runs(
+        session: Session,
+        company: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+        provider: Provider | None = None,
+        status: RunStatus | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> AdminPage[RunRow]:
+        query = (
+            select(
+                CollectionRun.id,
+                CollectionRun.source_id,
+                Company.slug.label("company_slug"),
+                CareerSource.provider,
+                CollectionRun.trigger,
+                CollectionRun.status,
+                CollectionRun.completeness,
+                CollectionRun.started_at,
+                CollectionRun.finished_at,
+                CollectionRun.observed_count,
+                CollectionRun.anomaly,
+            )
+            .join(CareerSource, CareerSource.id == CollectionRun.source_id)
+            .join(Company, Company.id == CareerSource.company_id)
+        )
+        query = query.where(CareerSource.synthetic.is_(True))
+        if company:
+            query = query.where(Company.slug == company)
+        if provider:
+            query = query.where(CareerSource.provider == provider)
+        if status:
+            query = query.where(CollectionRun.status == status)
+        rows = list(
+            (
+                await session.execute(
+                    query.order_by(CollectionRun.started_at.desc(), CollectionRun.id.desc())
+                    .limit(limit + 1)
+                    .offset(offset)
+                )
+            ).mappings()
+        )
+        counts = await event_counts(session, [row["id"] for row in rows[:limit]])
+        items = []
+        for row in rows[:limit]:
+            by_type = counts.get(row["id"], {})
+            finished = row["finished_at"]
+            items.append(
+                RunRow(
+                    id=row["id"],
+                    source_id=row["source_id"],
+                    company_slug=row["company_slug"],
+                    provider=row["provider"],
+                    trigger=row["trigger"],
+                    status=row["status"],
+                    completeness=row["completeness"],
+                    started_at=row["started_at"],
+                    finished_at=finished,
+                    duration_ms=max(0, int((finished - row["started_at"]).total_seconds() * 1000))
+                    if finished
+                    else None,
+                    observed_count=row["observed_count"],
+                    discovered_events=by_type.get("discovered", 0),
+                    updated_events=by_type.get("updated", 0),
+                    lifecycle_events=sum(
+                        by_type.get(key, 0)
+                        for key in (
+                            "activated",
+                            "suspected_stale",
+                            "verified",
+                            "closed",
+                            "reopened",
+                        )
+                    ),
+                    diagnostics=diagnostic_codes(row["status"]),
+                    anomaly=row["anomaly"],
+                ).model_dump(mode="json")
+            )
+        return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
+
+    @application.get("/api/v1/admin/data-quality", dependencies=[Depends(require_local_admin)])
+    async def admin_quality(session: Session) -> QualityReport:
+        return await quality_report(session)
+
+    @application.get("/api/v1/admin/anomalies", dependencies=[Depends(require_local_admin)])
+    async def admin_anomalies(
+        session: Session,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> AdminPage[AnomalyRow]:
+        items, has_more = await anomaly_rows(session, limit, offset)
+        return AdminPage(
+            items=[item.model_dump(mode="json") for item in items],
+            limit=limit,
+            offset=offset,
+            has_more=has_more,
+        )
+
+    @application.get("/api/v1/admin/health", dependencies=[Depends(require_local_admin)])
+    async def admin_health(session: Session) -> SystemHealth:
+        await session.execute(select(1))
+        now = datetime.now(UTC)
+        current = await admin_overview(session, now)
+        return SystemHealth(
+            api="available",
+            database="ready",
+            last_complete_collection_at=current.last_complete_collection_at,
+            enabled_sources=current.enabled_sources,
+            stale_enabled_sources=await stale_source_count(session, now),
         )
 
     return application

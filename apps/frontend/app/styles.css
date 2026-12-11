@@ -663,6 +663,126 @@ table {
   inline-size: 100%;
   border-collapse: collapse;
 }
+.admin-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-block: 1rem 1.5rem;
+  padding-block-end: 0.85rem;
+  border-block-end: 1px solid var(--line);
+}
+.admin-loading-he {
+  display: none;
+}
+html[lang="he"] .admin-loading-en {
+  display: none;
+}
+html[lang="he"] .admin-loading-he {
+  display: inline;
+}
+.admin-sections a,
+.admin-pager .button {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.65rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  text-decoration: none;
+  font-weight: 650;
+}
+.admin-section {
+  scroll-margin-block-start: 1rem;
+  margin-block: 2rem;
+}
+.admin-section > h2 {
+  margin-block-end: 0.85rem;
+}
+.admin-section .section-title {
+  margin-block-end: 0.85rem;
+}
+.admin-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-block: 0.8rem;
+}
+.admin-metrics .metric {
+  min-inline-size: 0;
+}
+.admin-metrics dd {
+  overflow-wrap: anywhere;
+}
+.admin-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+  margin-block: 0.85rem;
+}
+.admin-filter label {
+  flex-basis: 100%;
+  font-weight: 650;
+}
+.admin-filter input {
+  min-inline-size: min(20rem, 100%);
+  min-block-size: 2.7rem;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  color: var(--text);
+  background: var(--surface);
+}
+.admin-filter .button,
+.admin-pager .button {
+  min-block-size: 2.7rem;
+}
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.table-scroll table {
+  min-inline-size: 56rem;
+}
+.table-scroll th,
+.table-scroll td {
+  padding-inline: 0.75rem;
+}
+.table-scroll tbody tr:hover {
+  background: var(--surface-subtle);
+}
+.table-scroll small {
+  display: block;
+  margin-block-start: 0.2rem;
+  color: var(--muted);
+  font-weight: 450;
+}
+.status-pill {
+  display: inline-block;
+  max-inline-size: 14rem;
+  padding: 0.23rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.admin-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-block-start: 0.75rem;
+}
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.health-date {
+  font-size: 1rem !important;
+  line-height: 1.35 !important;
+}
 th,
 td {
   text-align: start;
@@ -672,6 +792,9 @@ td {
 }
 @media (max-width: 900px) {
   .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -730,6 +853,17 @@ td {
   .dashboard-grid,
   .explorer-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-metrics,
+  .health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-sections {
+    gap: 0.35rem;
+  }
+  .admin-sections a {
+    padding-inline: 0.6rem;
+    font-size: 0.88rem;
   }
   .filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
