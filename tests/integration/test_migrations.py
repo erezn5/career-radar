@@ -31,6 +31,9 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
             "fixture_identities",
             "intelligence_documents",
             "intelligence_state",
+            "users",
+            "user_sessions",
+            "sign_in_attempts",
         }
         assert expected.issubset(await tables())
         await asyncio.to_thread(command.check, config)

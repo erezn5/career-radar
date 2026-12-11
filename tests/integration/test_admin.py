@@ -3,18 +3,29 @@ from pathlib import Path
 
 from careerradar.admin import diagnostic_codes
 from careerradar.api import create_app
+from careerradar.auth import ISSUER, digest
 from careerradar.config import Settings
 from careerradar.domain import Completeness, RunStatus, Trigger
 from careerradar.intelligence.fixtures import load_fixture, read_fixture
-from careerradar.models import CareerSource, CollectionRun
+from careerradar.models import CareerSource, CollectionRun, User, UserSession
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
 
 async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(postgres):
     settings, sessions = postgres
     now = datetime.now(UTC)
+    token = "a" * 43
     async with sessions.begin() as session:
+        user = User(issuer=ISSUER, subject="fixture-admin")
+        session.add(user)
+        await session.flush()
+        session.add(
+            UserSession(
+                token_digest=digest(token), user_id=user.id, expires_at=now + timedelta(hours=1)
+            )
+        )
         await load_fixture(session, read_fixture(Path("tests/fixtures/intelligence.json")))
         source = await session.scalar(select(CareerSource).where(CareerSource.synthetic.is_(True)))
         assert source is not None
@@ -56,11 +67,22 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
             ]
         )
 
-    app = create_app(settings.model_copy(update={"admin_workspace_enabled": True}))
+    app = create_app(
+        settings.model_copy(
+            update={
+                "admin_workspace_enabled": True,
+                "auth_enabled": True,
+                "auth_google_client_id": "fixture",
+                "auth_google_client_secret": SecretStr("fixture"),
+                "auth_admin_subjects": frozenset({"fixture-admin"}),
+            }
+        )
+    )
     async with (
         app.router.lifespan_context(app),
         AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as client,
     ):
+        client.cookies.set("careerradar_session", token)
         overview = (await client.get("/api/v1/admin/overview")).json()
         assert overview["registered_companies"] == 2
         assert overview["registered_sources"] == 3

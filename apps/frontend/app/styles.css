@@ -888,3 +888,11 @@ td {
     display: none;
   }
 }
+
+.account-card {
+  max-inline-size: 38rem;
+  margin-inline: auto;
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}

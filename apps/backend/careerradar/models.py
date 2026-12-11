@@ -28,6 +28,35 @@ def values(members: type[StrEnum]) -> list[str]:
     return [member.value for member in members]
 
 
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (sa.UniqueConstraint("issuer", "subject", name="uq_user_identity"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    issuer: Mapped[str] = mapped_column(sa.String(250))
+    subject: Mapped[str] = mapped_column(sa.String(255))
+    display_name: Mapped[str | None] = mapped_column(sa.String(200))
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    token_digest: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class SignInAttempt(Base):
+    __tablename__ = "sign_in_attempts"
+
+    token_digest: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    state: Mapped[str] = mapped_column(sa.String(128))
+    nonce: Mapped[str] = mapped_column(sa.String(128))
+    code_verifier: Mapped[str] = mapped_column(sa.String(128))
+    destination: Mapped[str] = mapped_column(sa.String(20))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
 class Company(Base):
     __tablename__ = "companies"
 

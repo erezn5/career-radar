@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  accountSession,
   adminAnomalies,
   adminCompanies,
   adminHealth,
@@ -18,6 +19,18 @@ import {
 
 const backend = "http://127.0.0.1:3102";
 const api = `http://127.0.0.1:${process.env.CAREERRADAR_TEST_API_PORT ?? "8181"}/api/v1/intelligence`;
+
+const authApi = `http://127.0.0.1:${process.env.CAREERRADAR_TEST_API_PORT ?? "8181"}/api/v1/auth`;
+
+async function chooseMockIdentity(page: Page, choice: string) {
+  const port = process.env.CAREERRADAR_TEST_API_PORT ?? "8181";
+  await expect(page).toHaveURL(
+    (url) =>
+      url.origin === `http://localhost:${port}` &&
+      url.pathname === "/test-oidc/authorize",
+  );
+  await page.getByRole("link", { name: choice }).click();
+}
 
 async function capture(page: Page, name: string) {
   const directory = process.env.CAREERRADAR_SCREENSHOTS_DIR;
@@ -189,9 +202,16 @@ test("synthetic operations shell has no internal controls", async ({
 
 test("@stack local admin reports only persisted synthetic operations", async ({
   page,
-  request,
 }) => {
+  const request = page.request;
   const adminApi = `http://127.0.0.1:${process.env.CAREERRADAR_TEST_API_PORT ?? "8181"}/api/v1/admin`;
+  expect((await request.get(`${adminApi}/overview`)).status()).toBe(401);
+  await page.goto(`${backend}/en/sign-in?destination=admin`);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, "Fixture administrator");
+  await expect(
+    page.getByRole("heading", { name: "Data quality" }),
+  ).toBeVisible();
   const overviewData = adminOverview.parse(
     await (await request.get(`${adminApi}/overview`)).json(),
   );
@@ -270,6 +290,64 @@ test("@stack local admin reports only persisted synthetic operations", async ({
   ).toBeVisible();
   await accessible(page);
   await capture(page, "admin-he-mobile");
+});
+
+test("@stack guests browse and candidates sign in, view their account and sign out", async ({
+  page,
+}) => {
+  await page.goto(`${backend}/en/jobs`);
+  await expect(
+    page.getByRole("heading", { name: "Job explorer", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await accessible(page);
+  await capture(page, "sign-in-en");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, "Fixture candidate");
+  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(page.getByText("Demo Candidate")).toBeVisible();
+  const account = accountSession.parse(
+    await (await page.request.get(`${authApi}/session`)).json(),
+  );
+  expect(account.user?.role).toBe("candidate");
+  await page.getByRole("link", { name: "עברית" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("heading", { name: "חשבון" })).toBeVisible();
+  await accessible(page);
+  await capture(page, "account-he");
+  await page.goto(`${backend}/he/admin`);
+  await expect(page.locator("section[role=alert]")).toContainText(
+    "נדרשת הרשאת מנהל מערכת",
+  );
+  await page.getByRole("link", { name: "חשבון" }).click();
+  await page.getByRole("button", { name: "יציאה" }).click();
+  await expect(
+    page.getByRole("link", { name: "כניסה", exact: true }),
+  ).toBeVisible();
+  expect(await (await page.request.get(`${authApi}/session`)).json()).toEqual({
+    enabled: true,
+    user: null,
+  });
+});
+
+test("@stack Hebrew sign-in failure preserves guest access and safe navigation", async ({
+  page,
+}) => {
+  await page.goto(`${backend}/he/admin`);
+  const access = page.locator("section[role=alert]");
+  await expect(access).toContainText("יש להיכנס כדי לצפות בסביבת התפעול");
+  await access.getByRole("link", { name: "כניסה" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await accessible(page);
+  await capture(page, "sign-in-he");
+  await page.getByRole("button", { name: "המשך עם Google" }).click();
+  await chooseMockIdentity(page, "Deny sign-in");
+  await expect(page.locator("p[role=alert]")).toContainText(
+    "לא ניתן להשלים את הכניסה",
+  );
+  await page.getByRole("link", { name: "חיפוש משרות כאורח" }).click();
+  await expect(page).toHaveURL(`${backend}/he/jobs`);
 });
 
 test("@stack PostgreSQL and FastAPI search, details and candidate contracts", async ({

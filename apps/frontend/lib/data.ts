@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localApiOrigin, sessionHeaders } from "./account";
 import {
   adminAnomalies,
   adminCompanies,
@@ -28,28 +29,24 @@ export class PreviewError extends Error {
   }
 }
 
+export class AdminAccessError extends Error {
+  constructor(readonly reason: "unauthorized" | "forbidden") {
+    super(reason);
+  }
+}
+
 async function request<T>(
   path: string,
   schema: z.ZodType<T>,
   parameters?: URLSearchParams,
   apiGroup = "intelligence",
 ) {
-  const base = URL.parse(
-    process.env.CAREERRADAR_API_BASE_URL ?? "http://127.0.0.1:8000",
-  );
-  if (
-    dataMode() !== "backend" ||
-    !base ||
-    !["http:", "https:"].includes(base.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(base.hostname) ||
-    base.username ||
-    base.password
-  ) {
-    throw new PreviewError("unavailable");
-  }
-  const url = new URL(`/api/v1/${apiGroup}/${path}`, base.origin);
+  const origin = localApiOrigin();
+  if (!origin) throw new PreviewError("unavailable");
+  const url = new URL(`/api/v1/${apiGroup}/${path}`, origin);
   if (parameters) url.search = parameters.toString();
   const response = await fetch(url, {
+    headers: apiGroup === "admin" ? await sessionHeaders(origin) : {},
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(4000),
@@ -66,7 +63,10 @@ async function requestAdmin<T>(
   if (process.env.CAREERRADAR_ADMIN_MODE !== "local") {
     throw new PreviewError("unavailable");
   }
-  return request(path, schema, parameters, "admin");
+  const result = await request(path, schema, parameters, "admin");
+  if (result.status === 401) throw new AdminAccessError("unauthorized");
+  if (result.status === 403) throw new AdminAccessError("forbidden");
+  return result;
 }
 
 export async function loadAdminWorkspace(

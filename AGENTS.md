@@ -26,3 +26,10 @@
 - **Production readiness:** operational/security review, accepted data rights and live-source evidence, healthy CI, and explicit owner deployment approval.
 
 Passing one gate does not imply passing another. Synthetic-data engineering may continue while live, commercial, search-quality, or production gates remain open.
+
+## Engineering and product principles
+
+- Keep it simple (KISS) and build for current needs (YAGNI). Apply SOLID and DRY where they make code easier to change and understand. Reuse existing components and avoid abstractions and dependencies without a clear purpose.
+- Deliver working functionality and immediate user value first, then refine the visuals. A user should understand the feature and its next action without consulting documentation.
+- Keep navigation intuitive and interactions few. Choose useful defaults and disclose advanced controls when they are relevant.
+- Build accessibility, responsive layouts, and English LTR and Hebrew RTL support into each user-facing feature.

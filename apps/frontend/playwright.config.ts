@@ -52,6 +52,7 @@ export default defineConfig({
               "cd ../.. && exec sh checks/candidate-api.sh",
             ),
             url: `http://127.0.0.1:${apiPort}/ready`,
+            env: { CAREERRADAR_MOCK_OIDC: "true" },
             timeout: 120_000,
           },
           frontend(3102, "backend", `http://127.0.0.1:${apiPort}`),

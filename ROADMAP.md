@@ -50,3 +50,9 @@ Acceptance: [Phase 3.2 report](docs/phase-3-2-acceptance.md), [PR #10](https://g
 ## Phase 3.3 — Authentication and authorization
 
 Candidate scope for a later approved milestone: authenticate users and define role-based access for operational views and any future write workflows. Keep Phase 3.2 read-only until that work is separately reviewed. Do not expose administrative routes publicly based on navigation visibility or server-rendered UI alone. Engineering design work may proceed; production access remains NO-GO until authentication, authorization, and branch protection are addressed.
+
+Phase 3.3 adds opt-in Google OIDC, browser sessions stored in PostgreSQL, and
+guest, candidate, and administrator access. The administrative data boundary
+remains local and synthetic. See [the authentication decision and security review](docs/phase-3-3-authentication.md).
+Private engineering work can use the local mock identity provider. External
+identity configuration and release require separate authorization.

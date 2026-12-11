@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+export const accountSession = z.object({
+  enabled: z.boolean(),
+  user: z
+    .object({
+      id: z.uuid(),
+      display_name: z.string().nullable(),
+      role: z.enum(["candidate", "administrator"]),
+    })
+    .nullable(),
+});
+
 const dates = z.iso.datetime({ offset: true });
 const publication = dates.nullable();
 export const categories = [

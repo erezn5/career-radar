@@ -15,9 +15,22 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(data, ensure_ascii=True)
 
 
+class PrivateAccessFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Uvicorn's third access-log argument includes the entire query string.
+        args = record.args
+        return not (
+            isinstance(args, tuple) and len(args) == 5 and str(args[2]).startswith("/api/v1/auth/")
+        )
+
+
+private_access_filter = PrivateAccessFilter()
+
+
 def configure_logging(level: str) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=level, handlers=[handler], force=True)
-    for name in ("httpx", "httpcore"):
+    for name in ("httpx", "httpcore", "authlib", "joserfc"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    logging.getLogger("uvicorn.access").addFilter(private_access_filter)
