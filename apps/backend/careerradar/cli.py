@@ -3,17 +3,24 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
 import uvicorn
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from careerradar.collector import Collector
 from careerradar.config import Settings
 from careerradar.db import create_engine, create_sessions
 from careerradar.domain import Provider, Region, RunStatus, Trigger
+from careerradar.intelligence.evaluation import evaluate, read_evaluation
+from careerradar.intelligence.fixtures import load_fixture, local_fixture_settings, read_fixture
+from careerradar.intelligence.projection import rebuild_intelligence
+from careerradar.intelligence.quality import quality_report
 from careerradar.logging import configure_logging
+from careerradar.models import Company
 from careerradar.providers.transport import create_http_client
 from careerradar.recovery import approve_recovery
 from careerradar.registry import register_company, register_source
@@ -39,6 +46,21 @@ def parser() -> argparse.ArgumentParser:
     approve.add_argument("run_id", type=UUID)
     approve.add_argument("--operator", required=True)
     approve.add_argument("--review-reference", required=True)
+    load = commands.add_parser(
+        "load-intelligence-fixture", help="Load and index a local synthetic fixture"
+    )
+    load.add_argument("path", type=Path)
+    rebuild = commands.add_parser(
+        "rebuild-intelligence", help="Rebuild the local synthetic search projection"
+    )
+    rebuild.add_argument("--company", help="Optional fixture company slug")
+    commands.add_parser(
+        "intelligence-quality", help="Report synthetic coverage and membership integrity"
+    )
+    evaluate_command = commands.add_parser(
+        "evaluate-intelligence", help="Evaluate labeled synthetic jobs and queries"
+    )
+    evaluate_command.add_argument("path", type=Path)
     commands.add_parser("schedule", help="Run collection on a fixed delay")
     serve = commands.add_parser("serve", help="Run the local read API")
     serve.add_argument("--port", type=int, default=8000)
@@ -57,6 +79,14 @@ async def run_scheduler(collector: Collector, interval: int) -> None:
 
 
 async def run(args: argparse.Namespace, settings: Settings) -> int:
+    intelligence_commands = {
+        "load-intelligence-fixture",
+        "rebuild-intelligence",
+        "intelligence-quality",
+        "evaluate-intelligence",
+    }
+    if args.command in intelligence_commands:
+        settings = local_fixture_settings(settings)
     engine = create_engine(settings)
     sessions = create_sessions(engine)
     try:
@@ -81,7 +111,32 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
                     session, args.run_id, args.operator, args.review_reference, datetime.now(UTC)
                 )
             print(str(approval.reviewed_run_id))
-        else:
+        elif args.command in intelligence_commands:
+            async with sessions.begin() as session:
+                if args.command == "intelligence-quality":
+                    summary = await quality_report(session)
+                elif args.command == "evaluate-intelligence":
+                    summary = await evaluate(session, read_evaluation(args.path))
+                else:
+                    company_slugs = None
+                    if args.command == "load-intelligence-fixture":
+                        fixture = read_fixture(args.path)
+                        await load_fixture(session, fixture)
+                        company_slugs = {f"fixture-{board.company}" for board in fixture.boards}
+                    elif args.company is not None:
+                        company_slugs = {args.company}
+                    companies = None
+                    if company_slugs is not None:
+                        companies = list(
+                            await session.scalars(
+                                select(Company.id).where(Company.slug.in_(company_slugs))
+                            )
+                        )
+                        if not companies:
+                            raise ValueError("Fixture company not found")
+                    summary = dict(await rebuild_intelligence(session, companies))
+            print(json.dumps(summary))
+        elif args.command in {"collect", "schedule"}:
             async with create_http_client(settings) as client:
                 collector = Collector(sessions, settings, client)
                 if args.command == "schedule":
@@ -103,6 +158,8 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
                         )
                     )
                     return int(any(run.status is not RunStatus.SUCCEEDED for run in runs))
+        else:
+            raise ValueError("Unsupported CLI command")
     finally:
         await engine.dispose()
     return 0

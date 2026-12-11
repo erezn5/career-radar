@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    job_intelligence_enabled: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     concurrency: int = Field(default=4, ge=1, le=50)
     request_timeout_seconds: float = Field(default=10, gt=0, le=60)

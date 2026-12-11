@@ -26,6 +26,11 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
             "collection_runs",
             "job_events",
             "recovery_approvals",
+            "canonical_jobs",
+            "canonical_memberships",
+            "fixture_identities",
+            "intelligence_documents",
+            "intelligence_state",
         }
         assert expected.issubset(await tables())
         await asyncio.to_thread(command.check, config)
@@ -73,5 +78,31 @@ async def test_recovery_migration_preserves_existing_source_and_jobs(postgres):
         async with engine.connect() as connection:
             assert (await connection.scalar(text("SELECT id FROM jobs"))) == job_id
             assert (await connection.scalar(text("SELECT revision FROM career_sources"))) == 12
+            assert (await connection.scalar(text("SELECT synthetic FROM career_sources"))) is False
     finally:
         await engine.dispose()
+
+
+async def test_search_migration_backfills_existing_documents(postgres):
+    from pathlib import Path
+
+    from careerradar.intelligence.fixtures import load_fixture, read_fixture
+    from careerradar.intelligence.projection import rebuild_intelligence
+    from sqlalchemy import text
+
+    _, sessions = postgres
+    config = Config("alembic.ini")
+    async with sessions.begin() as session:
+        await load_fixture(
+            session, read_fixture(Path(__file__).parents[1] / "fixtures/intelligence.json")
+        )
+        await rebuild_intelligence(session)
+        stored = await session.scalar(text("SELECT min(discovered_at) FROM intelligence_documents"))
+    await asyncio.to_thread(command.downgrade, config, "0003_intelligence")
+    await asyncio.to_thread(command.upgrade, config, "head")
+    async with sessions() as session:
+        assert (
+            await session.scalar(text("SELECT min(discovered_at) FROM intelligence_documents"))
+            == stored
+        )
+        assert await session.scalar(text("SELECT count(*) FROM intelligence_documents")) == 7

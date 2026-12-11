@@ -4,7 +4,7 @@ from typing import ClassVar
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from careerradar.domain import (
@@ -43,6 +43,7 @@ class CareerSource(Base):
         sa.UniqueConstraint("provider", "region", "board_key", name="uq_career_source_board"),
         sa.CheckConstraint("revision >= 0", name="ck_career_source_revision"),
         sa.CheckConstraint("accepted_count >= 0", name="ck_career_source_accepted_count"),
+        sa.CheckConstraint("NOT synthetic OR NOT enabled", name="ck_synthetic_source_disabled"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -64,6 +65,7 @@ class CareerSource(Base):
     board_key: Mapped[str] = mapped_column(sa.String(100))
     permission_reference: Mapped[str] = mapped_column(sa.String(500))
     enabled: Mapped[bool] = mapped_column(server_default=sa.true())
+    synthetic: Mapped[bool] = mapped_column(server_default=sa.false())
     revision: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
     accepted_count: Mapped[int | None]
 
@@ -182,3 +184,102 @@ class JobEvent(Base):
     )
     occurred_at: Mapped[datetime]
     previous_values: Mapped[dict[str, object]] = mapped_column(JSONB, server_default="{}")
+
+
+class FixtureIdentity(Base):
+    __tablename__ = "fixture_identities"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(namespace IS NULL) = (requisition IS NULL)", name="ck_fixture_requisition_pair"
+        ),
+    )
+
+    job_id: Mapped[UUID] = mapped_column(sa.ForeignKey("jobs.id"), primary_key=True)
+    namespace: Mapped[str | None] = mapped_column(sa.String(100))
+    requisition: Mapped[str | None] = mapped_column(sa.String(160))
+    verified_apply_url: Mapped[bool] = mapped_column(server_default=sa.false())
+
+
+class CanonicalJob(Base):
+    __tablename__ = "canonical_jobs"
+    __table_args__ = (
+        sa.CheckConstraint("id <> merged_into_id", name="ck_canonical_no_self_alias"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    anchor_job_id: Mapped[UUID] = mapped_column(sa.ForeignKey("jobs.id"), unique=True)
+    company_id: Mapped[UUID] = mapped_column(sa.ForeignKey("companies.id"))
+    merged_into_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("canonical_jobs.id"))
+
+
+class CanonicalMembership(Base):
+    __tablename__ = "canonical_memberships"
+    __table_args__ = (
+        sa.Index(
+            "uq_membership_current_job",
+            "job_id",
+            unique=True,
+            postgresql_where=sa.text("ended_at IS NULL"),
+        ),
+        sa.CheckConstraint("ended_at >= started_at", name="ck_membership_period"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True)
+    job_id: Mapped[UUID] = mapped_column(sa.ForeignKey("jobs.id"), index=True)
+    canonical_id: Mapped[UUID] = mapped_column(sa.ForeignKey("canonical_jobs.id"), index=True)
+    started_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+    method: Mapped[str] = mapped_column(sa.String(32))
+    evidence_reference: Mapped[str] = mapped_column(sa.Text)
+    rule_version: Mapped[str] = mapped_column(sa.String(16))
+
+
+class IntelligenceState(Base):
+    __tablename__ = "intelligence_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    generation: Mapped[UUID]
+
+
+def search_vector(configuration: str) -> sa.Computed:
+    weighted_fields = (("title_tokens", "A"), ("aliases", "B"), ("facets", "C"), ("body", "D"))
+    expression = " || ".join(
+        f"setweight(to_tsvector('{configuration}'::regconfig, {field}), '{weight}')"
+        for field, weight in weighted_fields
+    )
+    return sa.Computed(expression, persisted=True)
+
+
+class IntelligenceDocument(Base):
+    __tablename__ = "intelligence_documents"
+    __table_args__ = (
+        sa.Index("ix_intelligence_simple", "simple_vector", postgresql_using="gin"),
+        sa.Index("ix_intelligence_english", "english_vector", postgresql_using="gin"),
+        sa.Index("ix_intelligence_localities", "locality_ids", postgresql_using="gin"),
+        sa.Index("ix_intelligence_categories", "categories", postgresql_using="gin"),
+        sa.Index("ix_intelligence_discovery", "has_open_members", "discovered_at", "canonical_id"),
+    )
+
+    canonical_id: Mapped[UUID] = mapped_column(sa.ForeignKey("canonical_jobs.id"), primary_key=True)
+    representative_job_id: Mapped[UUID] = mapped_column(sa.ForeignKey("jobs.id"))
+    title: Mapped[str] = mapped_column(sa.Text)
+    title_tokens: Mapped[str] = mapped_column(sa.Text)
+    aliases: Mapped[str] = mapped_column(sa.Text)
+    facets: Mapped[str] = mapped_column(sa.Text)
+    body: Mapped[str] = mapped_column(sa.Text)
+    locations: Mapped[list[str]] = mapped_column(JSONB)
+    locality_ids: Mapped[list[int]] = mapped_column(ARRAY(sa.Integer))
+    country: Mapped[str | None] = mapped_column(sa.String(2))
+    eligible_remote_country: Mapped[str | None] = mapped_column(sa.String(2))
+    arrangement: Mapped[str | None] = mapped_column(sa.String(16))
+    seniority: Mapped[str | None] = mapped_column(sa.String(16))
+    management_track: Mapped[bool | None]
+    categories: Mapped[list[str]] = mapped_column(ARRAY(sa.String(24)))
+    language: Mapped[str] = mapped_column(sa.String(16))
+    posting_url: Mapped[str] = mapped_column(sa.Text)
+    sort_date: Mapped[datetime]
+    discovered_at: Mapped[datetime]
+    has_open_members: Mapped[bool] = mapped_column(server_default=sa.true())
+    evidence: Mapped[dict[str, object]] = mapped_column(JSONB)
+    simple_vector: Mapped[str] = mapped_column(TSVECTOR, search_vector("simple"))
+    english_vector: Mapped[str] = mapped_column(TSVECTOR, search_vector("english"))

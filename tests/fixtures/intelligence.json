@@ -1,0 +1,77 @@
+{
+  "boards": [
+    {
+      "company": "cedar",
+      "name": "Synthetic Cedar Systems",
+      "provider": "greenhouse",
+      "board": "cedar-us",
+      "postings": [
+        {
+          "external_id": "gh-1", "title": "Senior Backend Software Engineer",
+          "url": "https://cedar.example/jobs/backend", "locations": ["Tel Aviv, Israel", "Hybrid"],
+          "description_html": "<p>Build a C++ storage engine.</p>",
+          "namespace": "cedar-requisitions", "requisition": "BE-12", "published_at": "2025-03-01T10:00:00Z"
+        },
+        {
+          "external_id": "gh-2", "title": "Platform Engineer",
+          "url": "https://cedar.example/jobs/platform?utm_source=board-a&posting=12",
+          "verified_apply_url": true, "locations": ["Haifa"],
+          "description_html": "<p>Infrastructure and containers. Occasional backend work.</p>"
+        },
+        {
+          "external_id": "gh-3", "title": "Quality Assurance Intern",
+          "url": "https://cedar.example/jobs/qa", "locations": ["ירושלים", "On-site"]
+        },
+        {
+          "external_id": "gh-4", "title": "Expired Backend Engineer",
+          "url": "https://cedar.example/jobs/expired", "locations": ["Tel Aviv"], "status": "closed"
+        }
+      ]
+    },
+    {
+      "company": "cedar",
+      "name": "Synthetic Cedar Systems",
+      "provider": "lever",
+      "board": "cedar-il",
+      "postings": [
+        {
+          "external_id": "lv-1", "title": "Senior Backend Software Engineer",
+          "url": "https://cedar.example/apply/backend", "locations": ["תל אביב־יפו", "Hybrid"],
+          "description_html": "<p>Build a C++ storage engine.</p>",
+          "namespace": "cedar-requisitions", "requisition": "BE-12", "published_at": "2025-03-01T10:00:00Z"
+        },
+        {
+          "external_id": "lv-2", "title": "Platform Engineer",
+          "url": "https://cedar.example/jobs/platform?posting=12&utm_source=board-b",
+          "verified_apply_url": true, "locations": ["חיפה"]
+        },
+        {
+          "external_id": "lv-3", "title": "Platform Engineer",
+          "url": "https://cedar.example/jobs/platform?posting=13",
+          "verified_apply_url": true, "locations": ["חיפה"]
+        }
+      ]
+    },
+    {
+      "company": "carmel",
+      "name": "Synthetic Carmel Systems",
+      "provider": "ashby",
+      "board": "carmel",
+      "postings": [
+        {
+          "external_id": "as-1", "title": "Senior Backend Software Engineer",
+          "url": "https://carmel.example/jobs/backend", "locations": ["Tel Aviv"],
+          "namespace": "cedar-requisitions", "requisition": "BE-12"
+        },
+        {
+          "external_id": "as-2", "title": "מהנדסת נתונים בכירה",
+          "url": "https://carmel.example/jobs/data", "locations": ["חיפה", "מרחוק, ישראל"]
+        },
+        {
+          "external_id": "as-3", "title": "Design Lead",
+          "url": "https://carmel.example/jobs/design", "locations": ["Remote"]
+        }
+      ]
+    }
+  ]
+}

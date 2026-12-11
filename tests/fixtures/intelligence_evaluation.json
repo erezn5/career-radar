@@ -1,0 +1,17 @@
+{
+  "pairs": [
+    {"left": "greenhouse/cedar-us/gh-1", "right": "lever/cedar-il/lv-1", "same": true},
+    {"left": "greenhouse/cedar-us/gh-2", "right": "lever/cedar-il/lv-2", "same": true},
+    {"left": "greenhouse/cedar-us/gh-1", "right": "ashby/carmel/as-1", "same": false},
+    {"left": "lever/cedar-il/lv-2", "right": "lever/cedar-il/lv-3", "same": false},
+    {"left": "greenhouse/cedar-us/gh-1", "right": "greenhouse/cedar-us/gh-4", "same": false},
+    {"left": "ashby/carmel/as-1", "right": "ashby/carmel/as-2", "same": false}
+  ],
+  "queries": [
+    {"q": "C++", "relevant": {"greenhouse/cedar-us/gh-1": 3}},
+    {"q": "מהנדסת נתונים", "relevant": {"ashby/carmel/as-2": 3}},
+    {"q": "Quality Assurance Intern", "relevant": {"greenhouse/cedar-us/gh-3": 3}},
+    {"q": "Platform Engineer", "relevant": {"greenhouse/cedar-us/gh-2": 3, "lever/cedar-il/lv-3": 3}},
+    {"q": "Backend Software Engineer", "relevant": {"greenhouse/cedar-us/gh-1": 3, "ashby/carmel/as-1": 3}}
+  ]
+}
