@@ -1,31 +1,126 @@
-import { companyName, labelFor, type Job } from "../../lib/search";
+import Link from "next/link";
+import type { Job, Posting } from "../../lib/contracts";
+import { strings } from "../../lib/i18n";
+import {
+  companyName,
+  displayDate,
+  safeApplicationUrl,
+  type Locale,
+} from "../../lib/search";
 
-const dateFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-export function JobRow({ job }: { job: Job }) {
-  const company = companyName(job.company_slug);
-  const category = labelFor("category", job.categories[0] ?? null);
-  const level = labelFor("seniority", job.seniority);
-  const arrangement = labelFor("arrangement", job.arrangement);
-  const date = dateFormat.format(new Date(job.first_seen_at));
-  const initials = company.split(" ").slice(0, 2).map((word) => word[0]).join("");
+export function JobRow({
+  job,
+  locale,
+  href,
+  selected = false,
+  company,
+}: {
+  job: Job;
+  locale: Locale;
+  href: string;
+  selected?: boolean;
+  company?: string;
+}) {
+  const t = strings(locale);
+  const employer = company ?? companyName(job.company_slug);
   return (
-    <article className="job-row">
-      <div className={`company-mark tone-${job.provider}`} aria-hidden="true">{initials}</div>
+    <article className={`job-row${selected ? " selected" : ""}`}>
+      <div className={`monogram ${job.provider}`} aria-hidden="true">
+        {employer
+          .split(" ")
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((word) => word[0])
+          .join("")}
+      </div>
       <div className="job-info">
-        <div className="job-heading">
-          <h3 dir="auto">{job.title}</h3>
-          {job.status === "new" ? <span className="job-status new">New</span> : job.status === "closed" ? <span className="job-status">Closed</span> : null}
-        </div>
-        <p className="byline"><strong>{company}</strong><span aria-hidden="true">·</span><span dir="auto">{job.locations[0] ?? "Location unspecified"}</span></p>
+        <h3>
+          <Link href={href} aria-current={selected ? "true" : undefined}>
+            <bdi>{job.title}</bdi>
+          </Link>
+        </h3>
+        <p>
+          <bdi>{employer}</bdi> <span aria-hidden="true">·</span>{" "}
+          <bdi>{job.locations[0] ?? t.unavailable}</bdi>
+        </p>
         <div className="tags">
-          {[category, level, arrangement].filter(Boolean).map((label) => <span className="tag" key={label}>{label}</span>)}
+          {job.categories.map((category) => (
+            <span className="tag" key={category}>
+              {t.categoryLabels[category]}
+            </span>
+          ))}
+          {job.seniority && (
+            <span className="tag">{t.levelLabels[job.seniority]}</span>
+          )}
+          {job.arrangement && (
+            <span className="tag">{t.arrangementLabels[job.arrangement]}</span>
+          )}
         </div>
       </div>
-      <div className="job-date">
-        <time dateTime={job.first_seen_at}>{date}</time>
-        <span>First discovered</span>
-      </div>
+      <time
+        aria-label={`${t.firstSeen} ${displayDate(locale, job.canonical_discovered_at)}`}
+        dateTime={job.canonical_discovered_at}
+      >
+        {displayDate(locale, job.canonical_discovered_at, true)}
+      </time>
     </article>
+  );
+}
+
+export function JobDetail({
+  posting,
+  locale,
+}: {
+  posting: Posting;
+  locale: Locale;
+}) {
+  const t = strings(locale);
+  const url = safeApplicationUrl(posting.posting_url);
+  return (
+    <div className="detail-content">
+      <h2>
+        <bdi>{posting.title}</bdi>
+      </h2>
+      <p>
+        <bdi>{posting.company_name}</bdi> <span aria-hidden="true">·</span>{" "}
+        <bdi>{posting.locations.join(" · ") || t.unavailable}</bdi>
+      </p>
+      {url && (
+        <a
+          className="button primary"
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t.original} <span aria-hidden="true">↗</span>
+        </a>
+      )}
+      <dl className="posting-dates">
+        <div>
+          <dt>{t.firstSeen}</dt>
+          <dd>
+            <time dateTime={posting.discovered_at}>
+              {displayDate(locale, posting.discovered_at)}
+            </time>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.publish}</dt>
+          <dd>
+            {posting.source_published_at ? (
+              <time dateTime={posting.source_published_at}>
+                {displayDate(locale, posting.source_published_at)}
+              </time>
+            ) : (
+              t.unknown
+            )}
+          </dd>
+        </div>
+      </dl>
+      <h3>{t.description}</h3>
+      <p className="description" dir="auto">
+        {posting.description || t.noDescription}
+      </p>
+    </div>
   );
 }
