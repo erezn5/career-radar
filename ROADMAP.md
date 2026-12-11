@@ -28,3 +28,13 @@ Phase 2 design and local implementation with synthetic fixtures can proceed unde
 4. Record quality baselines before considering authorized employer data. Keep separate evidence for grouping precision, normalization coverage, ranking quality, and latency. See [Phase 2 design](ARCHITECTURE.md#phase-2-design-for-synthetic-development).
 
 For the authorized pilot, derive success, completeness, per-source latency, discoveries, updates, closures, and anomalies from run and event records. Measure duplicate groups from source-scoped posting keys. Sample worker RSS and CPU during scheduled batches and record restarts, abandoned runs, and missed cycles. Retain pilot evidence according to each source approval.
+
+## Engineering baseline through Phase 3.1.1
+
+| Milestone | Trunk status | Evidence |
+| --- | --- | --- |
+| Phase 2.1 synthetic job intelligence | Integrated | [PR #1](https://github.com/erezn5/career-radar/pull/1) and [acceptance report](docs/phase-2-1-acceptance.md) |
+| Phase 2.2 search and Phase 3.0 frontend foundation | Integrated | [PR #7](https://github.com/erezn5/career-radar/pull/7), [post-merge CI](https://github.com/erezn5/career-radar/actions/runs/48750626061) and [search evaluation](docs/phase-2-2-quality.md) |
+| Phase 3.1 candidate workspace and Phase 3.1.1 stabilization | Integrated for local synthetic use | [PR #8](https://github.com/erezn5/career-radar/pull/8) and [stabilization evidence](docs/phase-3-1-1-stabilization.md) |
+
+Maintain `main` as the tested engineering baseline for subsequent work. The next development milestone is Phase 3.2 once its scope is authorized. Search quality thresholds, live ATS authorization, commercial data rights, and production readiness remain separate open gates.
