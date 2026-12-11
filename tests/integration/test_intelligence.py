@@ -7,10 +7,11 @@ import pytest
 from careerradar.api import create_app
 from careerradar.cli import parser, run
 from careerradar.collector import Collector
-from careerradar.domain import Trigger
+from careerradar.domain import Provider, Trigger
 from careerradar.intelligence.fixtures import load_fixture, read_fixture
 from careerradar.intelligence.projection import rebuild_intelligence
 from careerradar.intelligence.quality import quality_report
+from careerradar.intelligence.query_language import SearchStage
 from careerradar.intelligence.search import CursorError, SearchFilters, search_jobs
 from careerradar.models import CanonicalJob, CanonicalMembership, CareerSource, Job
 from sqlalchemy import func, select, update
@@ -89,6 +90,30 @@ async def test_corrected_evidence_splits_without_replacing_source_posting_ids(po
         )
 
 
+async def test_reused_requisition_without_shared_target_cannot_merge(postgres):
+    _, sessions = postgres
+    fixture = read_fixture(FIXTURE)
+    duplicate = fixture.boards[1].postings[0]
+    duplicate.url = "https://cedar.example/apply/another-vacancy"
+    async with sessions.begin() as session:
+        await load_fixture(session, fixture)
+        await rebuild_intelligence(session)
+    mapping = await memberships(sessions)
+    assert mapping["gh-1"][1] != mapping["lv-1"][1]
+
+
+async def test_verified_target_shared_by_distinct_records_on_one_board_is_ambiguous(postgres):
+    _, sessions = postgres
+    fixture = read_fixture(FIXTURE)
+    postings = fixture.boards[1].postings
+    postings[2].url = postings[1].url
+    async with sessions.begin() as session:
+        await load_fixture(session, fixture)
+        await rebuild_intelligence(session)
+    mapping = await memberships(sessions)
+    assert len({mapping[key][1] for key in ("gh-2", "lv-2", "lv-3")}) == 3
+
+
 async def test_concurrent_rebuilds_are_idempotent(postgres):
     _, sessions = postgres
     async with sessions.begin() as session:
@@ -133,6 +158,34 @@ async def test_bilingual_search_ranking_unique_results_and_typed_filters(postgre
         scopes = {item.canonical_id: item.eligible_remote_country for item in remote.items}
         assert scopes == {source["as-2"][1]: "IL", source["as-3"][1]: None}
         assert (await search_jobs(session, SearchFilters(q="-backend"))).items == []
+
+
+async def test_expanded_and_fuzzy_search_preserve_filters_and_negation(postgres):
+    _, sessions = postgres
+    await load(sessions)
+    async with sessions() as session:
+        typo = SearchFilters(q="Platfrm Engineer", provider="lever")
+        assert not (await search_jobs(session, typo, stage=SearchStage.BILINGUAL)).items
+        assert len((await search_jobs(session, typo, stage=SearchStage.TRIGRAM)).items) == 2
+        assert not (
+            await search_jobs(session, typo.model_copy(update={"provider": Provider.ASHBY}))
+        ).items
+        assert not (
+            await search_jobs(session, SearchFilters(q="platform engineer -platform"))
+        ).items
+
+
+async def test_hebrew_typography_normalizes_query_and_indexed_title(postgres):
+    _, sessions = postgres
+    fixture = read_fixture(FIXTURE)
+    title = 'סמנכ"לית־מוצר'
+    fixture.boards[2].postings[2].title = title
+    async with sessions.begin() as session:
+        await load_fixture(session, fixture)
+        await rebuild_intelligence(session)
+    async with sessions() as session:
+        page = await search_jobs(session, SearchFilters(q="סמנכ״לית מוצר"))
+        assert [item.title for item in page.items] == [title]
 
 
 async def test_keyset_cursor_tracks_query_and_projection_generation(postgres):
@@ -354,8 +407,13 @@ async def test_older_backfill_keeps_established_root_and_repeated_url_keys_stay_
     await load(sessions)
     root = (await memberships(sessions))["gh-1"][1]
     fixture = read_fixture(FIXTURE)
-    original = fixture.boards[0].postings[0]
-    fixture.boards[0].postings.append(original.model_copy(update={"external_id": "older-copy"}))
+    first_board = fixture.boards[0]
+    older = first_board.postings[0].model_copy(update={"external_id": "older-copy"})
+    fixture.boards.append(
+        first_board.model_copy(
+            update={"board": "cedar-archive", "provider": Provider.ASHBY, "postings": [older]}
+        )
+    )
     left = fixture.boards[0].postings[1]
     right = fixture.boards[1].postings[1]
     left.url = "https://cedar.example/jobs/platform?posting=12&posting=13"
