@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import (
 
 from careerradar.config import Settings
 
-SCHEMA_REVISION = "0004_search_acceptance"
+SCHEMA_REVISION = "0005_title_trigram"
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
