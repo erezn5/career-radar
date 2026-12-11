@@ -76,3 +76,133 @@ export type Company = z.infer<typeof companyList>[number];
 export type Posting = z.infer<typeof posting>;
 export type Overview = z.infer<typeof overview>;
 export type ResultPage = z.infer<typeof resultPage>;
+
+const adminPage = <T extends z.ZodType>(item: T) =>
+  z.object({
+    items: z.array(item),
+    limit: z.number().int(),
+    offset: z.number().int(),
+    has_more: z.boolean(),
+  });
+const nullableDate = dates.nullable();
+export const adminOverview = z.object({
+  window_days: z.number().int(),
+  registered_companies: z.number().int(),
+  registered_sources: z.number().int(),
+  enabled_sources: z.number().int(),
+  active_jobs: z.number().int(),
+  suspected_stale_jobs: z.number().int(),
+  closed_jobs: z.number().int(),
+  attempts: z.number().int(),
+  successful_attempts: z.number().int(),
+  unsuccessful_attempts: z.number().int(),
+  success_rate: z.number().nullable(),
+  failure_rate: z.number().nullable(),
+  last_complete_collection_at: nullableDate,
+  stale_enabled_sources: z.number().int(),
+  outstanding_anomalies: z.number().int(),
+  recent_runs: z.array(
+    z.object({
+      id: z.uuid(),
+      source_id: z.uuid(),
+      company_slug: z.string(),
+      provider: z.string(),
+      trigger: z.string(),
+      status: z.string(),
+      completeness: z.string().nullable(),
+      started_at: dates,
+      finished_at: nullableDate,
+      observed_count: z.number().int().nullable(),
+      anomaly: z.boolean(),
+    }),
+  ),
+});
+export const adminCompanies = adminPage(
+  z.object({
+    id: z.uuid(),
+    slug: z.string(),
+    name: z.string(),
+    providers: z.array(z.string()),
+    source_count: z.number().int(),
+    total_jobs: z.number().int(),
+    active_jobs: z.number().int(),
+    last_successful_collection_at: nullableDate,
+    authorization_status: z.enum(["reference_recorded", "missing_reference"]),
+  }),
+);
+export const adminSources = adminPage(
+  z.object({
+    id: z.uuid(),
+    provider: z.string(),
+    company_slug: z.string(),
+    company_name: z.string(),
+    enabled: z.boolean(),
+    synthetic: z.boolean(),
+    last_attempt_at: nullableDate,
+    last_complete_at: nullableDate,
+    snapshot_status: z.string().nullable(),
+    snapshot_completeness: z.string().nullable(),
+    revision: z.number().int(),
+    authorization_status: z.enum(["reference_recorded", "missing_reference"]),
+  }),
+);
+export const adminRuns = adminPage(
+  z.object({
+    id: z.uuid(),
+    source_id: z.uuid(),
+    company_slug: z.string(),
+    provider: z.string(),
+    trigger: z.string(),
+    status: z.string(),
+    completeness: z.string().nullable(),
+    started_at: dates,
+    finished_at: nullableDate,
+    duration_ms: z.number().int().nullable(),
+    observed_count: z.number().int().nullable(),
+    discovered_events: z.number().int(),
+    updated_events: z.number().int(),
+    lifecycle_events: z.number().int(),
+    diagnostics: z.array(z.string()),
+    anomaly: z.boolean(),
+  }),
+);
+export const adminQuality = z.object({
+  missing_title: z.number().int(),
+  missing_location: z.number().int(),
+  missing_description: z.number().int(),
+  missing_posting_url: z.number().int(),
+  active_suspected_stale: z.number().int(),
+  canonical_jobs: z.number().int(),
+  current_source_postings: z.number().int(),
+  merged_source_postings: z.number().int(),
+  potential_duplicates: z.number().int().nullable(),
+  search_evaluation: z.literal("not_recorded"),
+});
+export const adminAnomalies = adminPage(
+  z.object({
+    run_id: z.uuid(),
+    source_id: z.uuid(),
+    company_slug: z.string(),
+    provider: z.string(),
+    started_at: dates,
+    observed_count: z.number().int().nullable(),
+    status: z.string(),
+    blocked_lifecycle_changes: z.number().int().nullable(),
+    review_status: z.enum(["pending", "approved", "applied"]),
+    reviewed_at: nullableDate,
+  }),
+);
+export const adminHealth = z.object({
+  api: z.literal("available"),
+  database: z.literal("ready"),
+  last_complete_collection_at: nullableDate,
+  enabled_sources: z.number().int(),
+  stale_enabled_sources: z.number().int(),
+});
+export type AdminOverview = z.infer<typeof adminOverview>;
+export type AdminCompanyPage = z.infer<typeof adminCompanies>;
+export type AdminSourcePage = z.infer<typeof adminSources>;
+export type AdminRunPage = z.infer<typeof adminRuns>;
+export type AdminQuality = z.infer<typeof adminQuality>;
+export type AdminAnomalyPage = z.infer<typeof adminAnomalies>;
+export type AdminHealth = z.infer<typeof adminHealth>;

@@ -88,6 +88,31 @@ Start by backfilling one canonical job per posting. Automatically group only wit
 
 Each derived value includes the rule or mapping version and evidence needed for review. Rebuild projections from source postings without rewriting source facts. Exercise ambiguous names, multiple locations, mixed scripts, conflicting levels, and superficially similar jobs at different employers in synthetic tests.
 
+## Phase 3.2 local read-only operations workspace
+
+The operations workspace reads the existing `companies`, `career_sources`, `jobs`, `collection_runs`, `job_events`, `canonical_memberships`, and `recovery_approvals` tables. It adds no parallel operational store, lifecycle writes, or schema migration. All new collection routes are GET-only:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/v1/admin/overview` | Registry/job totals, seven-day run rates, last complete run, 24-hour source freshness, pending anomalies, and ten newest runs |
+| `GET /api/v1/admin/companies` | Provider, source/job counts, latest complete run, and presence-only permission reference status; stable slug order and offset pagination |
+| `GET /api/v1/admin/sources` | Provider/employer, enabled flag, latest attempt, last complete snapshot, snapshot status/completeness, source revision, and presence-only permission reference status; optional employer/provider/enabled filters |
+| `GET /api/v1/admin/collection-runs` | Run outcomes, duration, observed count, lifecycle event counts, and allowlisted diagnostic category; optional company/provider/status filters and stable time/UUID ordering |
+| `GET /api/v1/admin/data-quality` | Blank required display values, suspected-stale jobs, current canonical identity memberships, and whether a duplicate/search-evaluation result is recorded |
+| `GET /api/v1/admin/anomalies` | Anomalous snapshots and linked review decisions; does not offer approval actions |
+| `GET /api/v1/admin/health` | API/database response status and collection freshness. Provider endpoints are not probed. |
+
+Every query is restricted to `career_sources.synthetic = true`. The API opt-in is `CAREERRADAR_ADMIN_WORKSPACE_ENABLED=true`; it remains disabled by default and is rejected unless its configured PostgreSQL URL is loopback, the request comes directly from a loopback client, and no proxy-forwarding headers are present. The Next.js page separately requires an explicitly local admin mode and a loopback `Host`. These controls provide a local synthetic development boundary, not user authentication; do not expose this mode on a public interface. Authentication and RBAC remain Phase 3.3 scope. Registry writes, collection triggers, and recovery approval remain private CLI operations.
+
+### Metric semantics
+
+- Counts cover synthetic-source records only. “Active jobs” includes `new` and `active`; suspected-stale and closed are separate statuses.
+- Success/failure rates use collection runs started in the prior seven days whose statuses are terminal provider attempts (`succeeded`, `partial`, `failed`, or `anomalous`). Running, superseded, and abandoned runs are excluded. Success requires both `succeeded` and `complete`; unsuccessful attempts are the remainder. With no eligible attempts the rates are null rather than zero.
+- Source freshness is the age of the latest `finished_at` for a `succeeded` and `complete` run. An enabled source is stale after 24 hours without one, including a source with no complete run.
+- A pending anomaly is a run marked anomalous without a linked recovery approval. Approval/application state comes from `recovery_approvals`; the workspace never performs those decisions.
+- Missing title, location, description, or original URL means the stored field is blank. Canonical statistics count unended memberships and canonical IDs. The schema has no persisted duplicate-review queue or stored search-evaluation result; those values are explicitly unavailable. Blocked lifecycle-change counts are also unavailable because the schema does not persist them.
+- Permission status means only that a permission reference string exists. Its contents are hidden, and this is not a verification that the referenced material authorizes collection or use.
+
 ### PostgreSQL full-text search and ranking
 
 Build a one-row-per-canonical-job read projection with typed filters, weighted `tsvector` fields, and GIN indexes. Refresh affected canonical jobs after membership or posting changes. Rebuild into a new projection generation and switch readers after validation. Evaluate the `simple` configuration with normalized Hebrew and mixed-language terms and a separate `english` vector for stemming. Give title and role aliases the highest weight, categories and location lower weight, and descriptions the lowest weight. Use bounded `websearch_to_tsquery` inputs and filter by eligibility and selected facets before ranking. Use published time when trustworthy and first-seen time otherwise. [PostgreSQL text search controls](https://www.postgresql.org/docs/17/textsearch-controls.html) · [Preferred index types](https://www.postgresql.org/docs/17/textsearch-indexes.html)

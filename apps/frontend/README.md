@@ -12,7 +12,7 @@ npm ci
 CAREERRADAR_DATA_MODE=synthetic npm run dev
 ```
 
-Visit [English](http://127.0.0.1:3000/en) or [Hebrew](http://127.0.0.1:3000/he). The explorer is at `/en/jobs` or `/he/jobs`. The operations shell at `/en/admin` or `/he/admin` uses fictional counts and has no operational controls. Light and dark themes follow the system preference.
+Visit [English](http://127.0.0.1:3000/en) or [Hebrew](http://127.0.0.1:3000/he). The explorer is at `/en/jobs` or `/he/jobs`. The admin workspace is disabled in this mode and displays an explicit local API unavailable message instead of fictional operational counts. Light and dark themes follow the system preference.
 
 ## Run with a local backend
 
@@ -23,14 +23,14 @@ uv sync --locked
 sh checks/candidate-api.sh
 ```
 
-In another terminal run the frontend in explicit backend mode. Network and response failures produce a retry state rather than switching data sources.
+In another terminal run the frontend in explicit backend and local-admin modes. Admin endpoints are disabled by default; opt-in is accepted only with a loopback PostgreSQL URL, loopback API clients and no forwarded proxy headers, and every operational query filters to sources marked synthetic. The Next server also serves the workspace only for loopback hostnames. Never expose this development setup to a public network. Network and response failures produce a retry state rather than switching data sources.
 
 ```sh
 cd apps/frontend
-CAREERRADAR_DATA_MODE=backend CAREERRADAR_API_BASE_URL=http://127.0.0.1:8181 npm run dev
+CAREERRADAR_DATA_MODE=backend CAREERRADAR_API_BASE_URL=http://127.0.0.1:8181 CAREERRADAR_ADMIN_MODE=local npm run dev
 ```
 
-The Next.js server validates the `/api/v1/intelligence` response shapes using `lib/contracts.ts`. Search cards keep the backend canonical IDs. The detail URL carries the selected source posting ID and returns that posting's original link and publication date with the canonical discovery date. The preview API stays behind its existing opt-in setting. Postings and job descriptions remain synthetic. The frontend displays description text and allows HTTPS application links without credentials.
+The Next.js server validates the `/api/v1/intelligence` and `/api/v1/admin` response shapes using `lib/contracts.ts`. Search cards keep the backend canonical IDs. The detail URL carries the selected source posting ID and returns that posting's original link and publication date with the canonical discovery date. The preview API stays behind its existing opt-in setting. Postings and job descriptions remain synthetic. The admin API is read-only and does not return permission references, raw diagnostics, secrets, connection strings or provider responses. Registry edits, collection, and anomaly approvals remain CLI-only. The frontend displays description text and allows HTTPS application links without credentials.
 
 ## Quality checks
 

@@ -2,7 +2,19 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { companyList, overview, posting, resultPage } from "../lib/contracts";
+import {
+  adminAnomalies,
+  adminCompanies,
+  adminHealth,
+  adminOverview,
+  adminQuality,
+  adminRuns,
+  adminSources,
+  companyList,
+  overview,
+  posting,
+  resultPage,
+} from "../lib/contracts";
 
 const backend = "http://127.0.0.1:3102";
 const api = `http://127.0.0.1:${process.env.CAREERRADAR_TEST_API_PORT ?? "8181"}/api/v1/intelligence`;
@@ -152,6 +164,11 @@ test("empty results and explicit backend failure", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
   await expect(page.getByText("Senior Backend Engineer")).toHaveCount(0);
   await capture(page, "backend-error");
+  await page.goto("http://127.0.0.1:3103/en/admin");
+  await expect(page.locator("section[role=alert]")).toContainText(
+    "Operations data unavailable",
+  );
+  await expect(page.locator(".metric-grid")).toHaveCount(0);
 });
 
 test("synthetic operations shell has no internal controls", async ({
@@ -161,10 +178,98 @@ test("synthetic operations shell has no internal controls", async ({
   await expect(
     page.getByRole("heading", { name: "Operations workspace" }),
   ).toBeVisible();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.locator("section[role=alert]")).toContainText(
+    "Local admin data is unavailable",
+  );
+  await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("button")).toHaveCount(0);
   await accessible(page);
   await capture(page, "admin");
+});
+
+test("@stack local admin reports only persisted synthetic operations", async ({
+  page,
+  request,
+}) => {
+  const adminApi = `http://127.0.0.1:${process.env.CAREERRADAR_TEST_API_PORT ?? "8181"}/api/v1/admin`;
+  const overviewData = adminOverview.parse(
+    await (await request.get(`${adminApi}/overview`)).json(),
+  );
+  const companyPage = adminCompanies.parse(
+    await (await request.get(`${adminApi}/companies?limit=1&offset=0`)).json(),
+  );
+  const companyPageTwo = adminCompanies.parse(
+    await (await request.get(`${adminApi}/companies?limit=1&offset=1`)).json(),
+  );
+  expect(companyPage.items).toHaveLength(1);
+  expect(companyPageTwo.items).toHaveLength(1);
+  expect(companyPage.items[0].id).not.toBe(companyPageTwo.items[0].id);
+  const sources = adminSources.parse(
+    await (await request.get(`${adminApi}/sources`)).json(),
+  );
+  const leverSources = adminSources.parse(
+    await (await request.get(`${adminApi}/sources?provider=lever`)).json(),
+  );
+  const runs = adminRuns.parse(
+    await (await request.get(`${adminApi}/collection-runs`)).json(),
+  );
+  const quality = adminQuality.parse(
+    await (await request.get(`${adminApi}/data-quality`)).json(),
+  );
+  const anomalies = adminAnomalies.parse(
+    await (await request.get(`${adminApi}/anomalies`)).json(),
+  );
+  const health = adminHealth.parse(
+    await (await request.get(`${adminApi}/health`)).json(),
+  );
+  expect(overviewData.registered_companies).toBeGreaterThan(0);
+  expect(companyPage.items[0].authorization_status).toBe("reference_recorded");
+  expect(sources.items.every(({ synthetic }) => synthetic)).toBe(true);
+  expect(leverSources.items.length).toBeGreaterThan(0);
+  expect(leverSources.items.every(({ provider }) => provider === "lever")).toBe(
+    true,
+  );
+  expect(
+    runs.items.every(({ diagnostics }) =>
+      diagnostics.every((item) => /^[a-z_]+$/.test(item)),
+    ),
+  ).toBe(true);
+  expect(quality.search_evaluation).toBe("not_recorded");
+  expect(anomalies.items.length).toBeGreaterThanOrEqual(0);
+  expect(health.database).toBe("ready");
+
+  await page.goto(`${backend}/en/admin`);
+  await expect(
+    page.getByRole("heading", { name: "Operations workspace" }),
+  ).toBeVisible();
+  await expect(page.getByText("fixture-cedar", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Data quality" }),
+  ).toBeVisible();
+  await accessible(page);
+  await capture(page, "admin-en-desktop");
+  await page.locator("#company-filter").fill("fixture-cedar");
+  await page.locator("#companies form button").click();
+  await expect(page.getByText("fixture-cedar", { exact: true })).toBeVisible();
+  await page.locator("#source-provider-filter").selectOption("lever");
+  await page.locator("#sources form button").click();
+  const sourceRegion = page.getByRole("region", { name: "ATS sources" });
+  const filteredSourceRow = sourceRegion.getByRole("row").nth(1);
+  await expect(filteredSourceRow).toContainText("lever");
+  await expect(filteredSourceRow).not.toContainText("greenhouse");
+  await page.locator("#run-status-filter").selectOption("failed");
+  await page.locator("#runs form button").click();
+  await expect(page.locator("#run-status-filter")).toHaveValue("failed");
+  await page.goto(`${backend}/he/admin`);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(
+    page.getByRole("heading", { name: "סביבת תפעול", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "איכות נתונים" }),
+  ).toBeVisible();
+  await accessible(page);
+  await capture(page, "admin-he-mobile");
 });
 
 test("@stack PostgreSQL and FastAPI search, details and candidate contracts", async ({

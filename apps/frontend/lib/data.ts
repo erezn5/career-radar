@@ -1,5 +1,17 @@
 import { z } from "zod";
-import { companyList, overview, posting, resultPage } from "./contracts";
+import {
+  adminAnomalies,
+  adminCompanies,
+  adminHealth,
+  adminOverview,
+  adminQuality,
+  adminRuns,
+  adminSources,
+  companyList,
+  overview,
+  posting,
+  resultPage,
+} from "./contracts";
 import {
   fixtureCompanies,
   fixtureOverview,
@@ -20,6 +32,7 @@ async function request<T>(
   path: string,
   schema: z.ZodType<T>,
   parameters?: URLSearchParams,
+  apiGroup = "intelligence",
 ) {
   const base = URL.parse(
     process.env.CAREERRADAR_API_BASE_URL ?? "http://127.0.0.1:8000",
@@ -34,7 +47,7 @@ async function request<T>(
   ) {
     throw new PreviewError("unavailable");
   }
-  const url = new URL(`/api/v1/intelligence/${path}`, base.origin);
+  const url = new URL(`/api/v1/${apiGroup}/${path}`, base.origin);
   if (parameters) url.search = parameters.toString();
   const response = await fetch(url, {
     cache: "no-store",
@@ -43,6 +56,78 @@ async function request<T>(
   });
   if (!response.ok) return { status: response.status, data: null };
   return { status: response.status, data: schema.parse(await response.json()) };
+}
+
+async function requestAdmin<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  parameters?: URLSearchParams,
+) {
+  if (process.env.CAREERRADAR_ADMIN_MODE !== "local") {
+    throw new PreviewError("unavailable");
+  }
+  return request(path, schema, parameters, "admin");
+}
+
+export async function loadAdminWorkspace(
+  offset = 0,
+  company = "",
+  provider = "",
+  status = "",
+  enabled = "",
+) {
+  const paging = new URLSearchParams({ limit: "25", offset: String(offset) });
+  const companyFilter = new URLSearchParams(paging);
+  const sourceFilter = new URLSearchParams(paging);
+  const runFilter = new URLSearchParams(paging);
+  if (company) {
+    companyFilter.set("company", company);
+    sourceFilter.set("company", company);
+    runFilter.set("company", company);
+  }
+  if (provider) {
+    sourceFilter.set("provider", provider);
+    runFilter.set("provider", provider);
+  }
+  if (status) runFilter.set("status", status);
+  if (enabled) sourceFilter.set("enabled", enabled);
+  const [
+    overviewResult,
+    companiesResult,
+    sourcesResult,
+    runsResult,
+    qualityResult,
+    anomalyResult,
+    healthResult,
+  ] = await Promise.all([
+    requestAdmin("overview", adminOverview),
+    requestAdmin("companies", adminCompanies, companyFilter),
+    requestAdmin("sources", adminSources, sourceFilter),
+    requestAdmin("collection-runs", adminRuns, runFilter),
+    requestAdmin("data-quality", adminQuality),
+    requestAdmin("anomalies", adminAnomalies, paging),
+    requestAdmin("health", adminHealth),
+  ]);
+  const results = [
+    overviewResult,
+    companiesResult,
+    sourcesResult,
+    runsResult,
+    qualityResult,
+    anomalyResult,
+    healthResult,
+  ];
+  if (results.some(({ data }) => data === null))
+    throw new PreviewError("unavailable");
+  return {
+    overview: overviewResult.data!,
+    companies: companiesResult.data!,
+    sources: sourcesResult.data!,
+    runs: runsResult.data!,
+    quality: qualityResult.data!,
+    anomalies: anomalyResult.data!,
+    health: healthResult.data!,
+  };
 }
 
 export async function loadJobs(query: Query) {
