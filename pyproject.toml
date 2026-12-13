@@ -5,8 +5,10 @@ description = "Reliable job discovery from approved official career sources"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.17,<2",
+    "authlib>=1.9.11,<2",
     "fastapi>=0.120,<1",
     "httpx>=0.28,<1",
+    "joserfc>=1.8,<2",
     "nh3>=0.3,<1",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.12,<3",
@@ -30,6 +32,10 @@ careerradar = "careerradar.cli:main"
 requires = ["uv_build==0.13.14"]
 build-backend = "uv_build"
 
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
+
 [tool.uv.build-backend]
 module-root = "apps/backend"
 
@@ -47,6 +53,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

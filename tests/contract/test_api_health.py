@@ -28,4 +28,10 @@ async def test_request_validation_does_not_echo_invalid_path_values():
         assert response.status_code in {422, 503}
         assert supplied not in response.text
         schema = (await client.get("/openapi.json")).json()
-        assert all(set(operations) == {"get"} for operations in schema["paths"].values())
+        mutations = {
+            "/api/v1/auth/sign-in",
+            "/api/v1/auth/sign-out",
+        }
+        assert mutations.issubset(schema["paths"])
+        for path, operations in schema["paths"].items():
+            assert set(operations) == ({"post"} if path in mutations else {"get"})

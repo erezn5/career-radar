@@ -1,11 +1,15 @@
 import { readLocale, type LocaleParams } from "../../../lib/server-locale";
 import { Shell } from "../../components/shell";
 import { providerLabels, strings } from "../../../lib/i18n";
-import { PreviewError } from "../../../lib/data";
-import { loadAdminWorkspace } from "../../../lib/data";
+import {
+  AdminAccessError,
+  loadAdminWorkspace,
+  PreviewError,
+} from "../../../lib/data";
 import type { Locale } from "../../../lib/search";
 import { providers } from "../../../lib/contracts";
 import { headers } from "next/headers";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 const pageSize = 25;
@@ -115,6 +119,19 @@ async function AdminContent({
       filters.enabled,
     );
   } catch (error) {
+    if (error instanceof AdminAccessError) {
+      const guest = error.reason === "unauthorized";
+      return (
+        <section className="state card" role="alert">
+          <p>{guest ? t.adminSignIn : t.adminForbidden}</p>
+          {guest ? (
+            <Link href={`/${locale}/sign-in?destination=admin`}>
+              {t.signIn}
+            </Link>
+          ) : null}
+        </section>
+      );
+    }
     const unavailable = error instanceof PreviewError;
     return (
       <section className="state card" role="alert">

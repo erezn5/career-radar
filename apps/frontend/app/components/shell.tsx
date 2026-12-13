@@ -1,17 +1,18 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { loadAccount } from "../../lib/account";
 import { dataMode } from "../../lib/data";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
 
-export function Shell({
+export async function Shell({
   locale,
   section,
   alternate,
   children,
 }: {
   locale: Locale;
-  section: "dashboard" | "jobs" | "admin";
+  section: "dashboard" | "jobs" | "admin" | "profile" | "sign-in";
   alternate?: string;
   children: ReactNode;
 }) {
@@ -19,6 +20,7 @@ export function Shell({
   const other = locale === "en" ? "he" : "en";
   const suffix = section === "dashboard" ? "" : `/${section}`;
   const admin = section === "admin";
+  const account = await loadAccount();
   return (
     <div className={admin ? "workspace admin-workspace" : "workspace"}>
       <a className="skip" href="#content">
@@ -49,6 +51,18 @@ export function Shell({
                 </Link>
               </>
             )}
+            {account.enabled ? (
+              <Link
+                href={`/${locale}/${account.user ? "profile" : "sign-in"}`}
+                aria-current={
+                  section === (account.user ? "profile" : "sign-in")
+                    ? "page"
+                    : undefined
+                }
+              >
+                {account.user ? t.profile : t.signIn}
+              </Link>
+            ) : null}
           </nav>
           <div className="masthead-side">
             <span className="environment">

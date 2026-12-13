@@ -1,14 +1,15 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time
 from typing import Annotated, cast
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, computed_field
 from sqlalchemy import Select, exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,6 +31,14 @@ from careerradar.admin import (
     stale_source_count,
 )
 from careerradar.admin import overview as admin_overview
+from careerradar.auth import (
+    AUTH_PATH,
+    GOOGLE_AUTHORIZE_URL,
+    Authentication,
+    Destination,
+    Locale,
+    SessionView,
+)
 from careerradar.config import Settings
 from careerradar.db import SCHEMA_REVISION, create_engine, create_sessions
 from careerradar.domain import Completeness, JobStatus, Provider, RunStatus, Trigger
@@ -131,7 +140,8 @@ class JobFilters(BaseModel):
     discovered_through: date | None = None
 
 
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+@asynccontextmanager
+async def database_session(request: Request) -> AsyncIterator[AsyncSession]:
     sessions = cast(async_sessionmaker[AsyncSession] | None, request.app.state.sessions)
     if sessions is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
@@ -141,6 +151,11 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     except SQLAlchemyError as exc:
         logger.error("database_query_failed", extra={"fields": {"error_type": type(exc).__name__}})
         raise HTTPException(status_code=503, detail="Database unavailable") from None
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    async with database_session(request) as session:
+        yield session
 
 
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -159,10 +174,34 @@ async def require_local_admin(request: Request) -> None:
     if (
         not request.app.state.admin_workspace_enabled
         or client is None
-        or client.host not in {"127.0.0.1", "::1", "localhost", "testclient"}
+        or client.host not in {"127.0.0.1", "::1"}
         or forwarded
     ):
         raise HTTPException(status_code=404, detail="Not found")
+
+
+def authentication(request: Request) -> Authentication | None:
+    return cast(Authentication | None, request.app.state.authentication)
+
+
+def require_authentication(request: Request) -> Authentication:
+    auth = authentication(request)
+    if auth is None:
+        raise HTTPException(404, "Not found")
+    return auth
+
+
+async def require_administrator(request: Request, session: Session) -> None:
+    auth = authentication(request)
+    profile = await auth.profile(request, session) if auth else None
+    if profile is None:
+        raise HTTPException(401, "Sign-in required")
+    if profile.role != "administrator":
+        raise HTTPException(403, "Forbidden")
+
+
+AdminAccess = [Depends(require_local_admin), Depends(require_administrator)]
+Auth = Annotated[Authentication, Depends(require_authentication)]
 
 
 async def paginate[Item: ReadModel, Row: tuple[object, ...]](
@@ -205,7 +244,12 @@ def job_query(*, detail: bool = False) -> Select[tuple[object, ...]]:
     return query.add_columns(Job.description_html) if detail else query
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    oidc_transport: httpx.AsyncBaseTransport | None = None,
+    oidc_authorize_url: str = GOOGLE_AUTHORIZE_URL,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         config = settings or Settings()
@@ -213,7 +257,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admin_enabled = config.admin_workspace_enabled
         if admin_enabled:
             try:
-                local_fixture_settings(config)
+                config = local_fixture_settings(config)
             except ValueError:
                 admin_enabled = False
                 logger.warning("local_admin_workspace_requires_loopback_database")
@@ -221,6 +265,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.sessions = create_sessions(engine) if engine else None
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
+        application.state.authentication = (
+            Authentication(config, oidc_transport, authorize_url=oidc_authorize_url)
+            if config.auth_enabled
+            else None
+        )
         application.state.database_timeout_seconds = config.database_timeout_seconds
         try:
             yield
@@ -229,6 +278,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await engine.dispose()
 
     application = FastAPI(title="CareerRadar", version="0.1.0", lifespan=lifespan)
+
+    @application.middleware("http")
+    async def protect_private_responses(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        if request.url.path.startswith((AUTH_PATH + "/", "/api/v1/admin/")):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -245,6 +304,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @application.get(AUTH_PATH + "/session")
+    async def auth_session(request: Request) -> SessionView:
+        auth = authentication(request)
+        if auth is None:
+            return SessionView(enabled=False, user=None)
+        async with database_session(request) as session:
+            return SessionView(enabled=True, user=await auth.profile(request, session))
+
+    @application.post(AUTH_PATH + "/sign-in")
+    async def auth_sign_in(
+        request: Request,
+        auth: Auth,
+        session: Session,
+        locale: Locale = "en",
+        destination: Destination = "profile",
+    ) -> RedirectResponse:
+        return await auth.sign_in(request, session, locale, destination)
+
+    @application.get(AUTH_PATH + "/callback")
+    async def auth_callback(request: Request, auth: Auth, session: Session) -> RedirectResponse:
+        return await auth.callback(request, session)
+
+    @application.post(AUTH_PATH + "/sign-out")
+    async def auth_sign_out(
+        request: Request, auth: Auth, session: Session, locale: Locale = "en"
+    ) -> RedirectResponse:
+        return await auth.sign_out(request, session, locale)
 
     @application.get("/ready")
     async def ready(request: Request, response: Response) -> dict[str, str]:
@@ -400,11 +487,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             offset=offset,
         )
 
-    @application.get("/api/v1/admin/overview", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/overview", dependencies=AdminAccess)
     async def admin_overview_route(session: Session) -> AdminOverview:
         return await admin_overview(session)
 
-    @application.get("/api/v1/admin/companies", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/companies", dependencies=AdminAccess)
     async def admin_companies(
         session: Session,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -471,7 +558,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
 
-    @application.get("/api/v1/admin/sources", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/sources", dependencies=AdminAccess)
     async def admin_sources(
         session: Session,
         company: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
@@ -566,7 +653,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
 
-    @application.get("/api/v1/admin/collection-runs", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/collection-runs", dependencies=AdminAccess)
     async def admin_runs(
         session: Session,
         company: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
@@ -646,11 +733,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return AdminPage(items=items, limit=limit, offset=offset, has_more=len(rows) > limit)
 
-    @application.get("/api/v1/admin/data-quality", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/data-quality", dependencies=AdminAccess)
     async def admin_quality(session: Session) -> QualityReport:
         return await quality_report(session)
 
-    @application.get("/api/v1/admin/anomalies", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/anomalies", dependencies=AdminAccess)
     async def admin_anomalies(
         session: Session,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -664,7 +751,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             has_more=has_more,
         )
 
-    @application.get("/api/v1/admin/health", dependencies=[Depends(require_local_admin)])
+    @application.get("/api/v1/admin/health", dependencies=AdminAccess)
     async def admin_health(session: Session) -> SystemHealth:
         await session.execute(select(1))
         now = datetime.now(UTC)

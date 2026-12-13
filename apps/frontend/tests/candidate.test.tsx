@@ -2,7 +2,12 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { JobDetail, JobRow } from "../app/components/job-row";
 import { Empty, Failure } from "../app/components/states";
-import { overview, posting, resultPage } from "../lib/contracts";
+import {
+  accountSession,
+  overview,
+  posting,
+  resultPage,
+} from "../lib/contracts";
 import { fixtureOverview, fixturePosting, fixtures } from "../lib/fixtures";
 import { jobsLink, parseQuery, safeApplicationUrl } from "../lib/search";
 
@@ -93,5 +98,46 @@ describe("v1 contracts and query boundaries", () => {
     expect(safeApplicationUrl("https://example.com/jobs/1")).toBe(
       "https://example.com/jobs/1",
     );
+  });
+});
+
+describe("account session contract", () => {
+  it("accepts guest and candidate responses", () => {
+    expect(
+      accountSession.safeParse({ enabled: false, user: null }).success,
+    ).toBe(true);
+    expect(
+      accountSession.safeParse({
+        enabled: true,
+        user: {
+          id: "b7b6b4d5-5e21-433c-a866-fdcbe78de1ac",
+          display_name: "דמו",
+          role: "candidate",
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects unknown roles and excludes provider identifiers and tokens", () => {
+    const user = {
+      id: "b7b6b4d5-5e21-433c-a866-fdcbe78de1ac",
+      display_name: null,
+    };
+    expect(
+      accountSession.safeParse({
+        enabled: true,
+        user: { ...user, role: "owner" },
+      }).success,
+    ).toBe(false);
+    const account = accountSession.parse({
+      enabled: true,
+      user: {
+        ...user,
+        role: "administrator",
+        sub: "private",
+        access_token: "private",
+      },
+    });
+    expect(account.user).toEqual({ ...user, role: "administrator" });
   });
 });

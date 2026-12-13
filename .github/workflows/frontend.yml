@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   push:
-    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
+    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/mock_oidc.py", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
   pull_request:
-    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
+    paths: ["apps/frontend/**", "apps/backend/**", "migrations/**", "checks/candidate-*.sh", "checks/mock_oidc.py", "checks/sanitize-playwright-logs.py", "tests/fixtures/intelligence.json", "pyproject.toml", "uv.lock", ".github/workflows/frontend.yml"]
 
 permissions:
   contents: read

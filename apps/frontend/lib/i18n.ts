@@ -1,6 +1,18 @@
 import type { Locale } from "./search";
 
 const en = {
+  signIn: "Sign in",
+  signInGoogle: "Continue with Google",
+  signInFailed: "Sign-in couldn’t be completed. Please try again.",
+  signInDisabled: "Sign-in is unavailable in this workspace.",
+  accountUnavailable: "Account information is temporarily unavailable.",
+  browseAsGuest: "Browse jobs as a guest",
+  profile: "Account",
+  signOut: "Sign out",
+  administrator: "Administrator",
+  candidateRole: "Candidate",
+  adminSignIn: "Sign in to view the operations workspace.",
+  adminForbidden: "Administrator access is required.",
   dashboard: "Overview",
   jobs: "Job explorer",
   admin: "Operations workspace",
@@ -194,6 +206,18 @@ const en = {
 };
 
 const he: typeof en = {
+  signIn: "כניסה",
+  signInGoogle: "המשך עם Google",
+  signInFailed: "לא ניתן להשלים את הכניסה. נסו שוב.",
+  signInDisabled: "הכניסה אינה זמינה בסביבה זו.",
+  accountUnavailable: "פרטי החשבון אינם זמינים כרגע.",
+  browseAsGuest: "חיפוש משרות כאורח",
+  profile: "חשבון",
+  signOut: "יציאה",
+  administrator: "מנהל מערכת",
+  candidateRole: "מועמד",
+  adminSignIn: "יש להיכנס כדי לצפות בסביבת התפעול.",
+  adminForbidden: "נדרשת הרשאת מנהל מערכת.",
   dashboard: "סקירה",
   jobs: "חיפוש משרות",
   admin: "סביבת תפעול",
