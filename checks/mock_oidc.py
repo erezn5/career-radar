@@ -117,6 +117,8 @@ def main() -> None:
             raise HTTPException(400, "Invalid callback")
         candidate = mock_callback(str(request.url), "fixture-candidate")
         admin = mock_callback(str(request.url), "fixture-admin")
+        desktop = mock_callback(str(request.url), "fixture-workspace-desktop")
+        mobile = mock_callback(str(request.url), "fixture-workspace-mobile")
         denied = (
             expected
             + "?"
@@ -126,6 +128,8 @@ def main() -> None:
             '<!doctype html><html lang="en"><title>Mock OIDC</title><h1>Mock identity provider</h1>'
             f'<p><a href="{escape(candidate)}">Fixture candidate</a></p>'
             f'<p><a href="{escape(admin)}">Fixture administrator</a></p>'
+            f'<p><a href="{escape(desktop)}">Fixture workspace desktop</a></p>'
+            f'<p><a href="{escape(mobile)}">Fixture workspace mobile</a></p>'
             f'<p><a href="{escape(denied)}">Deny sign-in</a></p></html>',
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )

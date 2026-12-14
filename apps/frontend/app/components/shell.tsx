@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { loadAccount } from "../../lib/account";
 import { dataMode } from "../../lib/data";
+import { workspaceEnabled } from "../../lib/workspace";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
 
@@ -12,7 +13,15 @@ export async function Shell({
   children,
 }: {
   locale: Locale;
-  section: "dashboard" | "jobs" | "admin" | "profile" | "sign-in";
+  section:
+    | "dashboard"
+    | "jobs"
+    | "admin"
+    | "profile"
+    | "sign-in"
+    | "saved"
+    | "applications"
+    | "preferences";
   alternate?: string;
   children: ReactNode;
 }) {
@@ -21,6 +30,7 @@ export async function Shell({
   const suffix = section === "dashboard" ? "" : `/${section}`;
   const admin = section === "admin";
   const account = await loadAccount();
+  const personal = ["saved", "applications", "preferences"].includes(section);
   return (
     <div className={admin ? "workspace admin-workspace" : "workspace"}>
       <a className="skip" href="#content">
@@ -51,6 +61,14 @@ export async function Shell({
                 </Link>
               </>
             )}
+            {account.user && workspaceEnabled() ? (
+              <Link
+                href={`/${locale}/saved`}
+                aria-current={personal ? "page" : undefined}
+              >
+                {t.workspace}
+              </Link>
+            ) : null}
             {account.enabled ? (
               <Link
                 href={`/${locale}/${account.user ? "profile" : "sign-in"}`}

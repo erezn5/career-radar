@@ -217,3 +217,45 @@ export type AdminRunPage = z.infer<typeof adminRuns>;
 export type AdminQuality = z.infer<typeof adminQuality>;
 export type AdminAnomalyPage = z.infer<typeof adminAnomalies>;
 export type AdminHealth = z.infer<typeof adminHealth>;
+
+export const applicationStatuses = [
+  "applied",
+  "interview",
+  "offer",
+  "rejected",
+  "withdrawn",
+] as const;
+const vacancy = z.object({
+  posting_id: z.uuid(),
+  canonical_id: z.uuid().nullable(),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  availability: z.enum(["available", "closed", "unavailable"]),
+});
+const savedVacancy = vacancy.extend({ saved_at: dates });
+export const savedJobs = z.object({
+  items: z.array(savedVacancy),
+  has_more: z.boolean(),
+});
+const applicationDetails = {
+  status: z.enum(applicationStatuses),
+  applied_on: z.iso.date(),
+  notes: z.string().max(2000).nullable(),
+};
+export const applicationInput = z.object(applicationDetails);
+export const trackedApplications = z.object({
+  items: z.array(vacancy.extend(applicationDetails)),
+  has_more: z.boolean(),
+});
+export const candidatePreferences = z.object({
+  titles: z.array(z.string().trim().min(1).max(100)).max(10),
+  categories: z.array(z.enum(categories)).max(7),
+  seniority: z.array(z.enum(levels)).max(9),
+  locality_ids: z.array(z.number().int()).max(8),
+  arrangements: z.array(z.enum(["remote", "hybrid"])).max(2),
+});
+export type SavedVacancy = z.infer<typeof savedVacancy>;
+export type ApplicationInput = z.infer<typeof applicationInput>;
+export type ApplicationStatus = ApplicationInput["status"];
+export type CandidatePreferences = z.infer<typeof candidatePreferences>;
+export type Vacancy = z.infer<typeof vacancy>;

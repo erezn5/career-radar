@@ -4,6 +4,8 @@ import { JobDetail, JobRow } from "../app/components/job-row";
 import { Empty, Failure } from "../app/components/states";
 import {
   accountSession,
+  applicationInput,
+  savedJobs,
   overview,
   posting,
   resultPage,
@@ -139,5 +141,42 @@ describe("account session contract", () => {
       },
     });
     expect(account.user).toEqual({ ...user, role: "administrator" });
+  });
+});
+
+describe("personal workspace contracts", () => {
+  it("preserves closed and unavailable saves without a fabricated link", () => {
+    const id = "ba726aa2-a139-49b5-83f1-1e5ec2c7256d";
+    const result = savedJobs.parse({
+      items: [
+        {
+          posting_id: id,
+          canonical_id: null,
+          title: null,
+          company: null,
+          availability: "unavailable",
+          saved_at: "2026-12-11T00:00:00Z",
+        },
+      ],
+      has_more: false,
+    });
+    expect(result.items[0].posting_id).toBe(id);
+    expect(result.items[0].title).toBeNull();
+  });
+
+  it("rejects unknown application state and excessive private notes", () => {
+    const values = {
+      status: "interview",
+      applied_on: "2026-12-11",
+      notes: "Synthetic note",
+    };
+    expect(applicationInput.parse(values)).toEqual(values);
+    expect(
+      applicationInput.safeParse({ ...values, status: "emailed" }).success,
+    ).toBe(false);
+    expect(
+      applicationInput.safeParse({ ...values, notes: "a".repeat(2001) })
+        .success,
+    ).toBe(false);
   });
 });

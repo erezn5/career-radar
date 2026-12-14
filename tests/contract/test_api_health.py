@@ -29,9 +29,12 @@ async def test_request_validation_does_not_echo_invalid_path_values():
         assert supplied not in response.text
         schema = (await client.get("/openapi.json")).json()
         mutations = {
-            "/api/v1/auth/sign-in",
-            "/api/v1/auth/sign-out",
+            "/api/v1/auth/sign-in": {"post"},
+            "/api/v1/auth/sign-out": {"post"},
+            "/api/v1/workspace/saved/{posting_id}": {"put", "delete"},
+            "/api/v1/workspace/applications/{posting_id}": {"post", "put"},
+            "/api/v1/workspace/preferences": {"get", "put"},
         }
-        assert mutations.issubset(schema["paths"])
+        assert mutations.keys() <= schema["paths"].keys()
         for path, operations in schema["paths"].items():
-            assert set(operations) == ({"post"} if path in mutations else {"get"})
+            assert set(operations) == mutations.get(path, {"get"})

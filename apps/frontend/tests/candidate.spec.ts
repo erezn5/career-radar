@@ -451,3 +451,108 @@ test("@stack combined backend filters, locale and canonical pagination", async (
     ).size,
   ).toBe(7);
 });
+
+test("@stack personal workspace saves, tracks and remembers candidate choices", async ({
+  page,
+}, info) => {
+  await page.goto(`${backend}/en/jobs?q=backend`);
+  const row = page.locator(".job-row").first();
+  const title = await row.getByRole("heading").innerText();
+  await row.getByRole("link", { name: "Save job" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, `Fixture workspace ${info.project.name}`);
+  const detail = page.getByRole("complementary", { name: "Job details" });
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible();
+  await detail.getByRole("button", { name: "Save job", exact: true }).click();
+  await expect(
+    detail.getByRole("button", { name: "Remove saved job" }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "My workspace" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Saved jobs", level: 1 }),
+  ).toBeVisible();
+  const saved = page.locator(".workspace-card");
+  await expect(saved).toHaveCount(1);
+  await expect(saved.getByRole("heading", { name: title })).toBeVisible();
+  await accessible(page);
+  await capture(page, "workspace-saved-en");
+  await saved.getByRole("link", { name: title }).click();
+  await detail.getByRole("button", { name: "Remove saved job" }).click();
+  await expect(
+    detail.getByRole("button", { name: "Save job", exact: true }),
+  ).toBeVisible();
+  await page.goto(`${backend}/en/jobs?q=backend`);
+  await row.getByRole("button", { name: "Save job", exact: true }).click();
+  await row.getByRole("button", { name: "Remove saved job" }).click();
+  await expect(
+    row.getByRole("button", { name: "Save job", exact: true }),
+  ).toBeVisible();
+  await row.getByRole("link", { name: title }).click();
+  await detail.getByRole("link", { name: "Track application" }).click();
+  await expect(
+    page.getByText("No applications to show.", { exact: false }),
+  ).toBeVisible();
+  await page.getByLabel("Application date").fill("2026-12-11");
+  await page.getByLabel("Notes (optional)").fill("Synthetic application note");
+  await page.getByRole("button", { name: "Track application" }).click();
+  const application = page.locator(".workspace-list li");
+  await expect(application).toContainText("Applied");
+  await application.getByText("Edit application").click();
+  await application.getByLabel("Application status").selectOption("interview");
+  await application.getByRole("button", { name: "Save changes" }).click();
+  await expect(application.locator(".tag")).toHaveText("Interview");
+
+  const filter = page.locator(".workspace-filters");
+  await filter.getByLabel("Application status").selectOption("offer");
+  await filter.getByRole("button", { name: "Apply filters" }).click();
+  await expect(
+    page.getByText("No applications to show.", { exact: false }),
+  ).toBeVisible();
+  await filter.getByLabel("Application status").selectOption("interview");
+  await filter.getByRole("button", { name: "Apply filters" }).click();
+  await expect(application).toContainText("Synthetic application note");
+  await accessible(page);
+  await capture(page, "workspace-applications-en");
+
+  await page.getByRole("link", { name: "Preferences" }).click();
+  await page
+    .getByLabel("Preferred titles, separated by commas")
+    .fill("Backend Engineer, מהנדסת תוכנה");
+  await page
+    .getByRole("checkbox", { name: "Software engineering", exact: true })
+    .check();
+  await page.getByRole("checkbox", { name: "Senior", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Haifa", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Hybrid", exact: true }).check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "עברית" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(
+    page.getByRole("heading", { name: "העדפות", level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator("textarea[name=titles]")).toHaveValue(
+    "Backend Engineer, מהנדסת תוכנה",
+  );
+  await expect(
+    page.getByRole("checkbox", { name: "חיפה", exact: true }),
+  ).toBeChecked();
+  await accessible(page);
+  await capture(page, "workspace-preferences-he");
+  await page.getByRole("link", { name: "משרות שמורות", exact: true }).click();
+  await expect(page.getByText("משרות שתשמרו בחיפוש יופיעו כאן.")).toBeVisible();
+});
+
+test("personal workspace shows a retry when the backend is unavailable", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:3103/en/saved");
+  const failure = page.locator("section[role=alert]");
+  await expect(failure).toContainText("The workspace is unavailable.");
+  await expect(
+    failure.getByRole("link", { name: "Try again" }),
+  ).toHaveAttribute("href", "/en/saved");
+  await expect(page.locator(".workspace-list")).toHaveCount(0);
+});

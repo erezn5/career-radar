@@ -61,3 +61,13 @@ Use the full-stack Playwright check for the mocked provider. Its authorization
 screen runs on loopback and its token and signing-key responses stay in
 memory. See the [Phase 3.3 authentication guide](../../docs/phase-3-3-authentication.md)
 for origin settings, cookie behavior, and owner-approved provider setup.
+
+## Personal workspace
+
+The disposable full-stack check enables Saved Jobs, Applications and
+Preferences and uses the mock identity provider. Start it from the repository
+root with `sh checks/candidate-stack.sh`. To enable the workspace in a
+separately configured local synthetic stack, set
+`CAREERRADAR_PERSONAL_WORKSPACE_ENABLED=true` on FastAPI and
+`CAREERRADAR_WORKSPACE_MODE=local` on Next.js alongside the existing local
+authentication and synthetic preview settings.
