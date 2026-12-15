@@ -10,7 +10,9 @@ const frontend = (port: number, mode: string, target?: string) => ({
   url: `http://127.0.0.1:${port}/en`,
   env: {
     CAREERRADAR_DATA_MODE: mode,
-    ...(mode === "backend" ? { CAREERRADAR_ADMIN_MODE: "local" } : {}),
+    ...(mode === "backend"
+      ? { CAREERRADAR_ADMIN_MODE: "local", CAREERRADAR_WORKSPACE_MODE: "local" }
+      : {}),
     ...(target ? { CAREERRADAR_API_BASE_URL: target } : {}),
   },
   timeout: 60_000,
@@ -25,6 +27,12 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
+    launchOptions: {
+      args: [
+        "--no-proxy-server",
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+      ],
+    },
     baseURL: "http://127.0.0.1:3101",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

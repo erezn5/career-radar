@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { loadAccount } from "../../../lib/account";
+import type { SavedVacancy } from "../../../lib/contracts";
+import { loadSaved, workspaceEnabled } from "../../../lib/workspace";
+import { JobActions } from "../../components/job-actions";
 import { Suspense } from "react";
 import { readLocale, type LocaleParams } from "../../../lib/server-locale";
 import type { Company } from "../../../lib/contracts";
@@ -174,21 +178,66 @@ async function Details({
   id,
   locale,
   back,
+  personal,
 }: {
   id: string;
   locale: Locale;
   back: string;
+  personal?: PersonalSearch;
 }) {
   const t = strings(locale);
   try {
     const posting = await loadPosting(id);
     return posting ? (
-      <JobDetail posting={posting} locale={locale} />
+      <JobDetail
+        posting={posting}
+        locale={locale}
+        actions={
+          personal && (
+            <JobActions
+              locale={locale}
+              postingId={id}
+              saved={findSave(personal.saved, id, posting.canonical_id)}
+              signedIn={personal.signedIn}
+              detail
+            />
+          )
+        }
+      />
     ) : (
       <p role="status">{t.missingJob}</p>
     );
   } catch {
     return <Failure locale={locale} href={back} />;
+  }
+}
+
+type PersonalSearch = { signedIn: boolean; saved: SavedVacancy[] };
+
+function findSave(saves: SavedVacancy[], id: string, canonical: string) {
+  return (
+    saves.find((job) => job.posting_id === id) ??
+    saves.find((job) => job.canonical_id === canonical)
+  );
+}
+
+async function personalSearch(
+  ids: string[],
+): Promise<{ data?: PersonalSearch; failed?: boolean }> {
+  if (!workspaceEnabled()) return {};
+  const account = await loadAccount();
+  if (account.failed) return { failed: true };
+  if (!account.enabled) return {};
+  if (!account.user) return { data: { signedIn: false, saved: [] } };
+  try {
+    return {
+      data: {
+        signedIn: true,
+        saved: ids.length ? (await loadSaved(0, ids)).items : [],
+      },
+    };
+  } catch {
+    return { failed: true };
   }
 }
 
@@ -229,9 +278,22 @@ async function Explorer({
   const { items, next_cursor } = jobs.value;
   const selected = requested ?? items[0]?.posting_id;
   const back = jobsLink(locale, query);
+  const personal = await personalSearch([
+    ...new Set([
+      ...items.map((job) => job.posting_id),
+      ...(selected ? [selected] : []),
+    ]),
+  ]);
   return (
     <div className={requested ? "explorer explicit-detail" : "explorer"}>
-      <div className="explorer-controls">{filterForm}</div>
+      <div className="explorer-controls">
+        {filterForm}
+        {personal.failed && (
+          <p className="workspace-warning" role="alert">
+            {t.workspaceFailure}
+          </p>
+        )}
+      </div>
       <div className="explorer-grid">
         <section className="results" aria-label={t.matches}>
           <div className="results-summary">
@@ -251,6 +313,20 @@ async function Explorer({
                       ?.name
                   }
                   selected={job.posting_id === selected}
+                  actions={
+                    personal.data && (
+                      <JobActions
+                        locale={locale}
+                        postingId={job.posting_id}
+                        saved={findSave(
+                          personal.data.saved,
+                          job.posting_id,
+                          job.canonical_id,
+                        )}
+                        signedIn={personal.data.signedIn}
+                      />
+                    )
+                  }
                 />
               ))}
             </div>
@@ -291,6 +367,7 @@ async function Explorer({
             <Suspense key={selected} fallback={<Loading locale={locale} />}>
               <Details
                 id={selected}
+                personal={personal.data}
                 locale={locale}
                 back={jobsLink(locale, query, selected)}
               />

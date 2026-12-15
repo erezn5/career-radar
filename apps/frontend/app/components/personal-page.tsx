@@ -1,0 +1,145 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
+import { loadAccount } from "../../lib/account";
+import type { Vacancy } from "../../lib/contracts";
+import { strings } from "../../lib/i18n";
+import { jobsLink, type Locale } from "../../lib/search";
+import { workspaceEnabled } from "../../lib/workspace";
+import { Shell } from "./shell";
+import { Loading } from "./states";
+
+type Section = "saved" | "applications" | "preferences";
+
+export async function PersonalPage({
+  locale,
+  section,
+  job,
+  children,
+}: {
+  locale: Locale;
+  section: Section;
+  job?: string;
+  children: ReactNode;
+}) {
+  if (!workspaceEnabled()) notFound();
+  const account = await loadAccount();
+  const t = strings(locale);
+  if (!account.user && !account.failed) {
+    redirect(
+      `/${locale}/sign-in?destination=${section}${job ? `&job=${job}` : ""}`,
+    );
+  }
+  const sections = [
+    ["saved", t.savedJobs],
+    ["applications", t.applications],
+    ["preferences", t.preferences],
+  ] as const;
+  return (
+    <Shell locale={locale} section={section}>
+      <div className="personal-workspace">
+        <nav className="admin-sections" aria-label={t.workspace}>
+          {sections.map(([route, label]) => (
+            <Link
+              key={route}
+              href={`/${locale}/${route}`}
+              aria-current={route === section ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <h1>{sections.find(([route]) => route === section)?.[1]}</h1>
+        {account.failed ? (
+          <WorkspaceFailure locale={locale} href={`/${locale}/${section}`} />
+        ) : (
+          <Suspense fallback={<Loading locale={locale} />}>{children}</Suspense>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+export function WorkspaceFailure({
+  locale,
+  href,
+}: {
+  locale: Locale;
+  href: string;
+}) {
+  const t = strings(locale);
+  return (
+    <section className="card state" role="alert">
+      <p>{t.workspaceFailure}</p>
+      <a href={href}>{t.retry}</a>
+    </section>
+  );
+}
+
+export function VacancyHeading({
+  job,
+  locale,
+}: {
+  job: Vacancy;
+  locale: Locale;
+}) {
+  const t = strings(locale);
+  return (
+    <>
+      <h2>
+        {job.availability === "available" ? (
+          <Link href={jobsLink(locale, {}, job.posting_id)}>
+            <bdi>{job.title}</bdi>
+          </Link>
+        ) : (
+          <bdi>{job.title ?? t.vacancyUnavailable}</bdi>
+        )}
+      </h2>
+      {job.company && (
+        <p>
+          <bdi>{job.company}</bdi>
+        </p>
+      )}
+      {job.availability !== "available" && job.title && (
+        <p className="tag">
+          {job.availability === "closed"
+            ? t.vacancyClosed
+            : t.vacancyUnavailable}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function WorkspacePager({
+  locale,
+  path,
+  offset,
+  more,
+  status,
+}: {
+  locale: Locale;
+  path: "saved" | "applications";
+  offset: number;
+  more: boolean;
+  status?: string;
+}) {
+  if (offset === 0 && !more) return null;
+  const t = strings(locale);
+  const url = (index: number) =>
+    `/${locale}/${path}?offset=${index}${status ? `&status=${status}` : ""}`;
+  return (
+    <nav className="pagination" aria-label={t.pagination}>
+      {offset > 0 && (
+        <Link className="button secondary" href={url(Math.max(0, offset - 50))}>
+          {t.previousPage}
+        </Link>
+      )}
+      {more && (
+        <Link className="button secondary" href={url(offset + 50)}>
+          {t.next}
+        </Link>
+      )}
+    </nav>
+  );
+}

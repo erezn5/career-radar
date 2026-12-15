@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { Job, Posting } from "../../lib/contracts";
 import { strings } from "../../lib/i18n";
 import {
@@ -14,12 +15,14 @@ export function JobRow({
   href,
   selected = false,
   company,
+  actions,
 }: {
   job: Job;
   locale: Locale;
   href: string;
   selected?: boolean;
   company?: string;
+  actions?: ReactNode;
 }) {
   const t = strings(locale);
   const employer = company ?? companyName(job.company_slug);
@@ -63,6 +66,7 @@ export function JobRow({
       >
         {displayDate(locale, job.canonical_discovered_at, true)}
       </time>
+      {actions}
     </article>
   );
 }
@@ -70,9 +74,11 @@ export function JobRow({
 export function JobDetail({
   posting,
   locale,
+  actions,
 }: {
   posting: Posting;
   locale: Locale;
+  actions?: ReactNode;
 }) {
   const t = strings(locale);
   const url = safeApplicationUrl(posting.posting_url);
@@ -95,6 +101,7 @@ export function JobDetail({
           {t.original} <span aria-hidden="true">↗</span>
         </a>
       )}
+      {actions}
       <dl className="posting-dates">
         <div>
           <dt>{t.firstSeen}</dt>

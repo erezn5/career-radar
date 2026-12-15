@@ -34,6 +34,9 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
             "users",
             "user_sessions",
             "sign_in_attempts",
+            "saved_jobs",
+            "tracked_applications",
+            "candidate_preferences",
         }
         assert expected.issubset(await tables())
         await asyncio.to_thread(command.check, config)
@@ -109,3 +112,41 @@ async def test_search_migration_backfills_existing_documents(postgres):
             == stored
         )
         assert await session.scalar(text("SELECT count(*) FROM intelligence_documents")) == 7
+
+
+async def test_personal_workspace_migration_preserves_phase_33_accounts(postgres):
+    from datetime import UTC, datetime, timedelta
+    from uuid import uuid4
+
+    from careerradar.auth import ISSUER
+    from careerradar.models import SignInAttempt, User, UserSession
+    from sqlalchemy import select
+
+    _, sessions = postgres
+    config = Config("alembic.ini")
+    owner = uuid4()
+    expires = datetime.now(UTC) + timedelta(hours=1)
+    async with sessions.begin() as session:
+        session.add(User(id=owner, issuer=ISSUER, subject="fixture-migration"))
+        await session.flush()
+        session.add(UserSession(user_id=owner, token_digest="a" * 64, expires_at=expires))
+        for key, path in (("b", "/en/profile"), ("c", f"/en/applications?job={uuid4()}")):
+            session.add(
+                SignInAttempt(
+                    token_digest=key * 64,
+                    state="state",
+                    nonce="nonce",
+                    code_verifier="pkce",
+                    destination=path,
+                    expires_at=expires,
+                )
+            )
+    await asyncio.to_thread(command.downgrade, config, "0006_auth")
+    async with sessions() as session:
+        assert await session.scalar(select(UserSession.user_id)) == owner
+        assert list(await session.scalars(select(SignInAttempt.destination))) == ["/en/profile"]
+    await asyncio.to_thread(command.upgrade, config, "head")
+    async with sessions() as session:
+        assert await session.scalar(select(User.id)) == owner
+        assert await session.scalar(select(UserSession.user_id)) == owner
+    await asyncio.to_thread(command.check, config)

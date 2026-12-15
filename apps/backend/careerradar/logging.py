@@ -20,7 +20,9 @@ class PrivateAccessFilter(logging.Filter):
         # Uvicorn's third access-log argument includes the entire query string.
         args = record.args
         return not (
-            isinstance(args, tuple) and len(args) == 5 and str(args[2]).startswith("/api/v1/auth/")
+            isinstance(args, tuple)
+            and len(args) == 5
+            and str(args[2]).startswith(("/api/v1/auth/", "/api/v1/workspace/"))
         )
 
 

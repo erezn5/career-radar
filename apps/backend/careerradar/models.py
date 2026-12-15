@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import ClassVar
 from uuid import UUID, uuid4
@@ -53,8 +53,52 @@ class SignInAttempt(Base):
     state: Mapped[str] = mapped_column(sa.String(128))
     nonce: Mapped[str] = mapped_column(sa.String(128))
     code_verifier: Mapped[str] = mapped_column(sa.String(128))
-    destination: Mapped[str] = mapped_column(sa.String(20))
+    destination: Mapped[str] = mapped_column(sa.String(80))
     expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class SavedJob(Base):
+    __tablename__ = "saved_jobs"
+    __table_args__ = (sa.Index("ix_saved_jobs_owner_date", "user_id", "saved_at", "posting_id"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # A durable reference survives a posting purge. Display fields come from the existing job.
+    posting_id: Mapped[UUID] = mapped_column(primary_key=True)
+    saved_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+
+
+class TrackedApplication(Base):
+    __tablename__ = "tracked_applications"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('applied', 'interview', 'offer', 'rejected', 'withdrawn')",
+            name="ck_tracked_application_status",
+        ),
+        sa.Index("ix_tracked_applications_owner_date", "user_id", "applied_on", "posting_id"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    posting_id: Mapped[UUID] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(sa.String(16))
+    applied_on: Mapped[date]
+    notes: Mapped[str | None] = mapped_column(sa.String(2000))
+
+
+class CandidatePreferences(Base):
+    __tablename__ = "candidate_preferences"
+
+    user_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    titles: Mapped[list[str]] = mapped_column(ARRAY(sa.String(100)))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)))
+    seniority: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)))
+    locality_ids: Mapped[list[int]] = mapped_column(ARRAY(sa.Integer))
+    arrangements: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)))
 
 
 class Company(Base):

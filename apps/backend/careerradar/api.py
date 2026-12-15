@@ -4,10 +4,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time
 from typing import Annotated, cast
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, computed_field
@@ -15,6 +16,7 @@ from sqlalchemy import Select, exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from careerradar import workspace
 from careerradar.admin import (
     AdminOverview,
     AdminPage,
@@ -37,6 +39,7 @@ from careerradar.auth import (
     Authentication,
     Destination,
     Locale,
+    Profile,
     SessionView,
 )
 from careerradar.config import Settings
@@ -166,17 +169,16 @@ async def require_job_intelligence(request: Request) -> None:
         raise HTTPException(status_code=404, detail="Not found")
 
 
-async def require_local_admin(request: Request) -> None:
+def is_direct_loopback(request: Request) -> bool:
     client = request.client
     forwarded = any(
         header in request.headers for header in ("forwarded", "x-forwarded-for", "x-real-ip")
     )
-    if (
-        not request.app.state.admin_workspace_enabled
-        or client is None
-        or client.host not in {"127.0.0.1", "::1"}
-        or forwarded
-    ):
+    return client is not None and client.host in {"127.0.0.1", "::1"} and not forwarded
+
+
+async def require_local_admin(request: Request) -> None:
+    if not request.app.state.admin_workspace_enabled or not is_direct_loopback(request):
         raise HTTPException(status_code=404, detail="Not found")
 
 
@@ -202,6 +204,28 @@ async def require_administrator(request: Request, session: Session) -> None:
 
 AdminAccess = [Depends(require_local_admin), Depends(require_administrator)]
 Auth = Annotated[Authentication, Depends(require_authentication)]
+
+
+async def require_local_workspace(request: Request) -> None:
+    if not request.app.state.personal_workspace_enabled or not is_direct_loopback(request):
+        raise HTTPException(404, "Not found")
+
+
+async def workspace_owner(request: Request, auth: Auth, session: Session) -> UUID:
+    if request.method != "GET":
+        auth.check_browser_request(request, post=True)
+    profile: Profile | None = await auth.profile(request, session)
+    if profile is None:
+        raise HTTPException(401, "Sign-in required")
+    return profile.id
+
+
+WorkspaceOwner = Annotated[UUID, Depends(workspace_owner)]
+
+
+class WorkspacePage[T](BaseModel):
+    items: list[T]
+    has_more: bool
 
 
 async def paginate[Item: ReadModel, Row: tuple[object, ...]](
@@ -255,16 +279,27 @@ def create_app(
         config = settings or Settings()
         configure_logging(config.log_level)
         admin_enabled = config.admin_workspace_enabled
-        if admin_enabled:
+        workspace_enabled = (
+            config.personal_workspace_enabled
+            and config.job_intelligence_enabled
+            and config.auth_enabled
+            and all(
+                urlsplit(origin).hostname in {"127.0.0.1", "::1"}
+                for origin in (config.auth_frontend_origin, config.auth_api_origin)
+            )
+        )
+        if admin_enabled or workspace_enabled:
             try:
                 config = local_fixture_settings(config)
             except ValueError:
                 admin_enabled = False
-                logger.warning("local_admin_workspace_requires_loopback_database")
+                workspace_enabled = False
+                logger.warning("local_workspaces_require_loopback_database")
         engine = create_engine(config) if config.database_url else None
         application.state.sessions = create_sessions(engine) if engine else None
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
+        application.state.personal_workspace_enabled = workspace_enabled
         application.state.authentication = (
             Authentication(config, oidc_transport, authorize_url=oidc_authorize_url)
             if config.auth_enabled
@@ -284,13 +319,17 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
-        if request.url.path.startswith((AUTH_PATH + "/", "/api/v1/admin/")):
+        if request.url.path.startswith(
+            (AUTH_PATH + "/", "/api/v1/admin/", workspace.WORKSPACE_PATH + "/")
+        ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.url.path.startswith(workspace.WORKSPACE_PATH + "/"):
+            return JSONResponse(status_code=422, content={"detail": "Invalid request value"})
         return JSONResponse(
             status_code=422,
             content={
@@ -320,8 +359,9 @@ def create_app(
         session: Session,
         locale: Locale = "en",
         destination: Destination = "profile",
+        job: UUID | None = None,
     ) -> RedirectResponse:
-        return await auth.sign_in(request, session, locale, destination)
+        return await auth.sign_in(request, session, locale, destination, job)
 
     @application.get(AUTH_PATH + "/callback")
     async def auth_callback(request: Request, auth: Auth, session: Session) -> RedirectResponse:
@@ -332,6 +372,75 @@ def create_app(
         request: Request, auth: Auth, session: Session, locale: Locale = "en"
     ) -> RedirectResponse:
         return await auth.sign_out(request, session, locale)
+
+    personal = APIRouter(
+        prefix=workspace.WORKSPACE_PATH, dependencies=[Depends(require_local_workspace)]
+    )
+
+    @personal.get("/saved")
+    async def saved_jobs(
+        session: Session,
+        owner: WorkspaceOwner,
+        posting_id: Annotated[list[UUID] | None, Query(max_length=50)] = None,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> WorkspacePage[workspace.SavedVacancy]:
+        rows = await workspace.list_saves(session, owner, posting_id or [], offset)
+        return WorkspacePage(items=rows[:50], has_more=len(rows) > 50)
+
+    @personal.put("/saved/{posting_id}")
+    async def save_job(
+        session: Session, owner: WorkspaceOwner, posting_id: UUID
+    ) -> workspace.SavedVacancy:
+        return await workspace.save(session, owner, posting_id)
+
+    @personal.delete("/saved/{posting_id}", status_code=204)
+    async def unsave_job(
+        session: Session, owner: WorkspaceOwner, posting_id: UUID, opportunity: bool = False
+    ) -> Response:
+        await workspace.unsave(session, owner, posting_id, opportunity=opportunity)
+        return Response(status_code=204)
+
+    @personal.get("/applications")
+    async def applications(
+        session: Session,
+        owner: WorkspaceOwner,
+        status: workspace.ApplicationStatus | None = None,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> WorkspacePage[workspace.Application]:
+        rows = await workspace.list_applications(session, owner, status, offset)
+        return WorkspacePage(items=rows[:50], has_more=len(rows) > 50)
+
+    @personal.post("/applications/{posting_id}", status_code=201)
+    async def add_application(
+        session: Session,
+        owner: WorkspaceOwner,
+        posting_id: UUID,
+        values: workspace.ApplicationInput,
+    ) -> Response:
+        await workspace.add_application(session, owner, posting_id, values)
+        return Response(status_code=201)
+
+    @personal.put("/applications/{posting_id}", status_code=204)
+    async def edit_application(
+        session: Session,
+        owner: WorkspaceOwner,
+        posting_id: UUID,
+        values: workspace.ApplicationInput,
+    ) -> Response:
+        await workspace.edit_application(session, owner, posting_id, values)
+        return Response(status_code=204)
+
+    @personal.get("/preferences")
+    async def preferences(session: Session, owner: WorkspaceOwner) -> workspace.Preferences:
+        return await workspace.get_preferences(session, owner)
+
+    @personal.put("/preferences")
+    async def update_preferences(
+        session: Session, owner: WorkspaceOwner, values: workspace.Preferences
+    ) -> workspace.Preferences:
+        return await workspace.set_preferences(session, owner, values)
+
+    application.include_router(personal)
 
     @application.get("/ready")
     async def ready(request: Request, response: Response) -> dict[str, str]:

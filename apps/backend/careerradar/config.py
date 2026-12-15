@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     job_intelligence_enabled: bool = False
     admin_workspace_enabled: bool = False
+    personal_workspace_enabled: bool = False
     auth_enabled: bool = False
     auth_google_client_id: str = ""
     auth_google_client_secret: SecretStr = Field(default_factory=lambda: SecretStr(""))

@@ -56,3 +56,11 @@ guest, candidate, and administrator access. The administrative data boundary
 remains local and synthetic. See [the authentication decision and security review](docs/phase-3-3-authentication.md).
 Private engineering work can use the local mock identity provider. External
 identity configuration and release require separate authorization.
+
+## Phase 3.4 — Personal career workspace
+
+The local synthetic preview includes saved jobs, manual application tracking
+and optional candidate preferences. Saved records follow stable source posting
+identities, while the application tracker records actions taken by the
+candidate. Preferences are stored for future approved features.
+[Architecture and acceptance](docs/phase-3-4-personal-workspace.md).

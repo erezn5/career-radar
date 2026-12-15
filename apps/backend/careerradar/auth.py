@@ -30,7 +30,7 @@ ATTEMPT_SECONDS = 600
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 Role = Literal["candidate", "administrator"]
 Locale = Literal["en", "he"]
-Destination = Literal["profile", "admin"]
+Destination = Literal["profile", "admin", "jobs", "saved", "applications", "preferences"]
 
 
 class Profile(BaseModel):
@@ -141,7 +141,12 @@ class Authentication:
         return Profile(id=user.id, display_name=user.display_name, role=role)
 
     async def sign_in(
-        self, request: Request, session: AsyncSession, locale: Locale, destination: Destination
+        self,
+        request: Request,
+        session: AsyncSession,
+        locale: Locale,
+        destination: Destination,
+        posting_id: UUID | None = None,
     ) -> RedirectResponse:
         self.check_browser_request(request, post=True)
         now = datetime.now(UTC)
@@ -149,6 +154,9 @@ class Authentication:
         authorization = await self.client.create_authorization_url(
             self.callback_url, state=state, nonce=nonce, code_verifier=verifier
         )
+        target = f"/{locale}/{destination}"
+        if posting_id and destination in {"jobs", "applications"}:
+            target += f"?job={posting_id}"
         await session.execute(delete(SignInAttempt).where(SignInAttempt.expires_at <= now))
         previous = cookie_token(request, self.attempt_cookie)
         if previous:
@@ -161,7 +169,7 @@ class Authentication:
                 state=digest(state),
                 nonce=nonce,
                 code_verifier=verifier,
-                destination=f"/{locale}/{destination}",
+                destination=target,
                 expires_at=now + timedelta(seconds=ATTEMPT_SECONDS),
             )
         )
@@ -189,8 +197,12 @@ class Authentication:
         await session.commit()
         if attempt is None:
             return self.page("/en/sign-in?status=failed")
-        _, locale, destination = attempt.destination.split("/")
-        failure = self.page(f"/{locale}/sign-in?status=failed&destination={destination}")
+        path, _, query = attempt.destination.partition("?")
+        _, locale, destination = path.split("/")
+        retry = f"/{locale}/sign-in?status=failed&destination={destination}"
+        if query:
+            retry += "&" + query
+        failure = self.page(retry)
         self.clear_cookie(failure, self.attempt_cookie)
         code = request.query_params.get("code", "")
         if "error" in request.query_params or not code or len(code) > 4096:
