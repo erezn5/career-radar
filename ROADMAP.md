@@ -64,3 +64,12 @@ and optional candidate preferences. Saved records follow stable source posting
 identities, while the application tracker records actions taken by the
 candidate. Preferences are stored for future approved features.
 [Architecture and acceptance](docs/phase-3-4-personal-workspace.md).
+
+## Phase 3.5 — Premium UI/UX and product experience
+
+Candidate, personal-workspace, account, and read-only operations views receive
+a shared green design system, responsive navigation and card hierarchy, and
+English/Hebrew visual and accessibility regression coverage. The app remains a
+private local synthetic-data experience. Live data, commercial rights, search
+quality, and production release continue as separate acceptance gates. See
+[the design audit and screenshot evidence](docs/phase-3-5-premium-ui.md).
