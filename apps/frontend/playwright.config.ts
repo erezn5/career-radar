@@ -11,7 +11,11 @@ const frontend = (port: number, mode: string, target?: string) => ({
   env: {
     CAREERRADAR_DATA_MODE: mode,
     ...(mode === "backend"
-      ? { CAREERRADAR_ADMIN_MODE: "local", CAREERRADAR_WORKSPACE_MODE: "local" }
+      ? {
+          CAREERRADAR_ADMIN_MODE: "local",
+          CAREERRADAR_WORKSPACE_MODE: "local",
+          CAREERRADAR_MATCHING_PREVIEW_MODE: "local",
+        }
       : {}),
     ...(target ? { CAREERRADAR_API_BASE_URL: target } : {}),
   },

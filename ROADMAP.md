@@ -82,3 +82,20 @@ and deletion. Only candidate-confirmed fields are stored. Phase 4.1 can use
 confirmed synthetic profiles after engineering acceptance. Real CV
 processing, external model use, production release and data acquisition
 remain separately gated. [Architecture and evaluation](docs/phase-4-0-candidate-profiles.md).
+
+## Phase 4.1 — Explainable job matching
+
+The optional local preview compares a selected synthetic vacancy with the
+candidate's confirmed profile. It shows strengths, open questions, preferences
+and confirmed mandatory conflicts. The preview has separate, default-off
+backend and frontend switches. The frozen holdout improved on keyword ranking
+but missed its Precision@3 floor. Engineering and ranking quality remain
+separate gates. [Scoring and evaluation](docs/phase-4-1-job-matching.md).
+
+## Phase 3.6 — Planned visual transformation
+
+This later design milestone will balance the color palette, add a My Career
+Pipeline Kanban board with board and list views, and provide accessible drag
+and drop with keyboard and mobile alternatives. It also plans simpler
+navigation, collapsible mobile filters, and actionable admin dashboards.
+Implementation is outside Phase 4.1.

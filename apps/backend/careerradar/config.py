@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     job_intelligence_enabled: bool = False
     admin_workspace_enabled: bool = False
     personal_workspace_enabled: bool = False
+    matching_preview_enabled: bool = False
     matching_weights: MatchingWeights = Field(default_factory=MatchingWeights)
     cv_max_upload_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=4 * 1024 * 1024)
     auth_enabled: bool = False

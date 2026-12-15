@@ -15,6 +15,13 @@ export function workspaceEnabled() {
   );
 }
 
+export function matchingPreviewEnabled() {
+  return (
+    workspaceEnabled() &&
+    process.env.CAREERRADAR_MATCHING_PREVIEW_MODE === "local"
+  );
+}
+
 export async function workspaceRequest(
   path: string,
   init: RequestInit = {},

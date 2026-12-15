@@ -171,3 +171,15 @@ def test_repeating_requirements_does_not_increase_their_scoring_weight():
     )
     clean = match(profile, "<p>Required skills: Python, SQL</p>")
     assert result == clean
+
+
+def test_development_ranking_outperforms_keyword_baseline_with_exact_explanations():
+    from checks.evaluate_job_matching import ROOT, Corpus, evaluate
+
+    corpus = Corpus.model_validate_json((ROOT / "development.json").read_bytes())
+    result = evaluate(corpus)
+    assert result["pairs"] == 32
+    assert result["weighted"]["ndcg_at_3"] > result["keyword"]["ndcg_at_3"]
+    assert result["weighted"]["recall_at_3"] > result["keyword"]["recall_at_3"]
+    assert result["failed_explanations"] == []
+    assert result["scored_mandatory_conflicts"] == 0

@@ -294,7 +294,51 @@ const profileLabels = z.object({
   categories: z.array(z.enum(categories)).max(categories.length),
   seniority: z.enum(levels).nullable(),
 });
-export const profileData = profileFacts.extend({ labels: profileLabels });
+export const workArrangements = ["remote", "hybrid", "onsite"] as const;
+export const profileData = profileFacts.extend({
+  labels: profileLabels,
+  work_availability: z
+    .partialRecord(
+      z.enum(workArrangements),
+      z.enum(["available", "unavailable"]),
+    )
+    .default({}),
+});
+export const matchPreview = z
+  .object({
+    version: z.string(),
+    state: z.enum(["scored", "insufficient_evidence", "mandatory_mismatch"]),
+    score: z.number().int().min(0).max(100).nullable(),
+    posting_id: z.uuid(),
+    canonical_id: z.uuid(),
+    evaluated_on: z.iso.date(),
+    evidence: z.array(
+      z.object({
+        kind: z.enum([
+          "skill",
+          "role",
+          "seniority",
+          "experience",
+          "leadership",
+          "availability",
+          "location_preference",
+          "arrangement_preference",
+          "title_preference",
+          "category_preference",
+          "seniority_preference",
+          "unclear",
+        ]),
+        scope: z.enum(["required", "preferred", "context"]),
+        status: z.enum(["match", "mismatch", "unknown", "uncertain"]),
+        value: z.string().nullable(),
+        references: z.array(z.string()),
+      }),
+    ),
+  })
+  .refine((result) =>
+    result.state === "scored" ? result.score !== null : result.score === null,
+  );
+export type MatchPreview = z.infer<typeof matchPreview>;
 export const profileView = z.object({
   revision: z.uuid().nullable(),
   profile: profileData,

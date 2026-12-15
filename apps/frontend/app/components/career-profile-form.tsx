@@ -12,6 +12,7 @@ import {
   profileData,
   profileFields,
   profileView,
+  workArrangements,
   type CvDraft,
   type ProfileData,
   type ProfileView,
@@ -169,6 +170,9 @@ export function CareerProfileForm({
   );
   const [fields, setFields] = useState(() => textFields(initial.profile));
   const [labels, setLabels] = useState(initial.profile.labels);
+  const [availability, setAvailability] = useState(
+    initial.profile.work_availability,
+  );
   const [draft, setDraft] = useState<CvDraft | null>(null);
   const [busy, setBusy] = useState<"extract" | "save" | "delete" | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -246,6 +250,7 @@ export function CareerProfileForm({
         end,
       })),
       labels,
+      work_availability: availability,
     });
     if (!parsed.success) {
       setNotice("invalid");
@@ -301,9 +306,11 @@ export function CareerProfileForm({
         languages: [],
         achievements: [],
         labels: { categories: [], seniority: null },
+        work_availability: {},
       };
       setSaved({ ...saved, revision: null, profile: empty });
       edit(empty, empty.labels);
+      setAvailability({});
       setDraft(null);
       setConfirmDelete(false);
       setNotice("deleted");
@@ -400,6 +407,7 @@ export function CareerProfileForm({
               disabled={busy !== null}
               onClick={() => {
                 edit(saved.profile, saved.profile.labels);
+                setAvailability(saved.profile.work_availability);
                 setDraft(null);
                 setNotice(null);
               }}
@@ -511,6 +519,37 @@ export function CareerProfileForm({
                 ))}
               </select>
             </label>
+            <details className="workspace-choices">
+              <summary>{copy.availability}</summary>
+              <p>{copy.availabilityHelp}</p>
+              <div className="profile-fields">
+                {workArrangements.map((arrangement) => (
+                  <div className="field" key={arrangement}>
+                    <label htmlFor={`profile-availability-${arrangement}`}>
+                      {t.arrangementLabels[arrangement]}
+                    </label>
+                    <select
+                      id={`profile-availability-${arrangement}`}
+                      value={availability[arrangement] ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        const next = { ...availability };
+                        if (value === "available" || value === "unavailable")
+                          next[arrangement] = value;
+                        else delete next[arrangement];
+                        setAvailability(next);
+                      }}
+                    >
+                      <option value="">{copy.unspecified}</option>
+                      <option value="available">{copy.available}</option>
+                      <option value="unavailable">
+                        {copy.unavailableWork}
+                      </option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </details>
             <div>
               <button className="button primary">
                 {busy === "save" ? t.workspaceSaving : copy.save}

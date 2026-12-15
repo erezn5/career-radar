@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { loadAccount } from "../../../lib/account";
 import type { SavedVacancy } from "../../../lib/contracts";
-import { loadSaved, workspaceEnabled } from "../../../lib/workspace";
+import {
+  loadSaved,
+  matchingPreviewEnabled,
+  workspaceEnabled,
+} from "../../../lib/workspace";
+import { JobMatchPreview } from "../../components/job-match-preview";
 import { JobActions } from "../../components/job-actions";
 import { Suspense } from "react";
 import { readLocale, type LocaleParams } from "../../../lib/server-locale";
@@ -189,21 +194,26 @@ async function Details({
   try {
     const posting = await loadPosting(id);
     return posting ? (
-      <JobDetail
-        posting={posting}
-        locale={locale}
-        actions={
-          personal && (
-            <JobActions
-              locale={locale}
-              postingId={id}
-              saved={findSave(personal.saved, id, posting.canonical_id)}
-              signedIn={personal.signedIn}
-              detail
-            />
-          )
-        }
-      />
+      <>
+        <JobDetail
+          posting={posting}
+          locale={locale}
+          actions={
+            personal && (
+              <JobActions
+                locale={locale}
+                postingId={id}
+                saved={findSave(personal.saved, id, posting.canonical_id)}
+                signedIn={personal.signedIn}
+                detail
+              />
+            )
+          }
+        />
+        {personal?.signedIn && matchingPreviewEnabled() && (
+          <JobMatchPreview key={id} postingId={id} locale={locale} />
+        )}
+      </>
     ) : (
       <p role="status">{t.missingJob}</p>
     );

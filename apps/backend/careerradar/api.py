@@ -301,6 +301,7 @@ def create_app(
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
         application.state.personal_workspace_enabled = workspace_enabled
+        application.state.matching_preview_enabled = config.matching_preview_enabled
         application.state.matching_weights = config.matching_weights
         application.state.cv_max_upload_bytes = config.cv_max_upload_bytes
         application.state.cv_upload_slots = asyncio.Semaphore(2)
@@ -514,7 +515,11 @@ def create_app(
             data = await cv_upload.read_private_body(request, limit)
             return await cv_upload.extract_draft(data, content_type)
 
-    @personal.get("/matches/{posting_id}")
+    async def require_matching_preview(request: Request) -> None:
+        if not request.app.state.matching_preview_enabled:
+            raise HTTPException(404, "Not found")
+
+    @personal.get("/matches/{posting_id}", dependencies=[Depends(require_matching_preview)])
     async def match_preview(
         request: Request, session: Session, owner: WorkspaceOwner, posting_id: UUID
     ) -> MatchPreview:
