@@ -37,6 +37,7 @@ async def test_migration_downgrades_and_restores_clean_schema(postgres):
             "saved_jobs",
             "tracked_applications",
             "candidate_preferences",
+            "candidate_profiles",
         }
         assert expected.issubset(await tables())
         await asyncio.to_thread(command.check, config)

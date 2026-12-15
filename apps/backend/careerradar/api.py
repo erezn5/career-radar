@@ -8,15 +8,15 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict, ValidationError, computed_field
 from sqlalchemy import Select, exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from careerradar import workspace
+from careerradar import candidate_profile, cv_upload, workspace
 from careerradar.admin import (
     AdminOverview,
     AdminPage,
@@ -300,6 +300,8 @@ def create_app(
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
         application.state.personal_workspace_enabled = workspace_enabled
+        application.state.cv_max_upload_bytes = config.cv_max_upload_bytes
+        application.state.cv_upload_slots = asyncio.Semaphore(2)
         application.state.authentication = (
             Authentication(config, oidc_transport, authorize_url=oidc_authorize_url)
             if config.auth_enabled
@@ -439,6 +441,76 @@ def create_app(
         session: Session, owner: WorkspaceOwner, values: workspace.Preferences
     ) -> workspace.Preferences:
         return await workspace.set_preferences(session, owner, values)
+
+    @personal.get("/profile")
+    async def career_profile(
+        request: Request, session: Session, owner: WorkspaceOwner
+    ) -> candidate_profile.ProfileView:
+        limit = cast(int, request.app.state.cv_max_upload_bytes)
+        return await candidate_profile.profile_view(session, owner, limit)
+
+    @personal.put(
+        "/profile",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {"type": "object", "required": ["revision", "profile"]}
+                    }
+                },
+            },
+        },
+    )
+    async def update_career_profile(
+        request: Request, session: Session, owner: WorkspaceOwner
+    ) -> candidate_profile.ProfileView:
+        if request.headers.get("content-type") != "application/json":
+            raise HTTPException(415, "unsupported_type")
+        body = await cv_upload.read_private_body(request, candidate_profile.MAX_PROFILE_BYTES)
+        try:
+            values = candidate_profile.ProfileWrite.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(422, "invalid_profile") from None
+        limit = cast(int, request.app.state.cv_max_upload_bytes)
+        return await candidate_profile.save_profile(session, owner, values, limit)
+
+    @personal.delete("/profile", status_code=204)
+    async def remove_career_profile(
+        session: Session,
+        owner: WorkspaceOwner,
+        revision: Annotated[UUID, Header(alias="X-Profile-Revision")],
+    ) -> Response:
+        await candidate_profile.delete_profile(session, owner, revision)
+        return Response(status_code=204)
+
+    @personal.post(
+        "/profile/cv",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    kind: {"schema": {"type": "string", "format": "binary"}}
+                    for kind in sorted(cv_upload.CV_TYPES)
+                },
+            },
+        },
+    )
+    async def parse_cv(
+        request: Request, session: Session, owner: WorkspaceOwner
+    ) -> candidate_profile.CvDraft:
+        content_type = request.headers.get("content-type", "")
+        if content_type not in cv_upload.CV_TYPES:
+            raise HTTPException(415, "unsupported_type")
+        slots = cast(asyncio.Semaphore, request.app.state.cv_upload_slots)
+        # The request is authenticated. Release the DB connection while reading and parsing.
+        await session.rollback()
+        if slots.locked():
+            raise HTTPException(429, "parser_busy")
+        async with slots:
+            limit = cast(int, request.app.state.cv_max_upload_bytes)
+            data = await cv_upload.read_private_body(request, limit)
+            return await cv_upload.extract_draft(data, content_type)
 
     application.include_router(personal)
 

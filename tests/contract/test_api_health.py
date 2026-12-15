@@ -34,6 +34,8 @@ async def test_request_validation_does_not_echo_invalid_path_values():
             "/api/v1/workspace/saved/{posting_id}": {"put", "delete"},
             "/api/v1/workspace/applications/{posting_id}": {"post", "put"},
             "/api/v1/workspace/preferences": {"get", "put"},
+            "/api/v1/workspace/profile": {"get", "put", "delete"},
+            "/api/v1/workspace/profile/cv": {"post"},
         }
         assert mutations.keys() <= schema["paths"].keys()
         for path, operations in schema["paths"].items():

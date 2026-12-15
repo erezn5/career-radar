@@ -101,6 +101,16 @@ class CandidatePreferences(Base):
     arrangements: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)))
 
 
+class CandidateProfile(Base):
+    __tablename__ = "candidate_profiles"
+
+    user_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[UUID]
+    data: Mapped[dict[str, object]] = mapped_column(JSONB)
+
+
 class Company(Base):
     __tablename__ = "companies"
 

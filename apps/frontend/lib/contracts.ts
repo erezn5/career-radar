@@ -259,3 +259,52 @@ export type ApplicationInput = z.infer<typeof applicationInput>;
 export type ApplicationStatus = ApplicationInput["status"];
 export type CandidatePreferences = z.infer<typeof candidatePreferences>;
 export type Vacancy = z.infer<typeof vacancy>;
+
+export const profileFields = [
+  "skills",
+  "leadership",
+  "education",
+  "certifications",
+  "languages",
+  "achievements",
+] as const;
+export const maxProfileRoles = 16;
+export const maxProfileItems = 20;
+export const maxProfileEntry = 180;
+
+const profileEntry = z.string().trim().min(1).max(maxProfileEntry);
+const profilePeriod = z.string().regex(/^(19|20)[0-9]{2}(-(0[1-9]|1[0-2]))?$/);
+const profileRole = z.object({
+  title: profileEntry,
+  employer: profileEntry.nullable(),
+  start: profilePeriod.nullable(),
+  end: z.union([profilePeriod, z.literal("present")]).nullable(),
+});
+const profileEntries = z.array(profileEntry).max(maxProfileItems);
+const profileFacts = z.object({
+  roles: z.array(profileRole).max(maxProfileRoles),
+  skills: profileEntries,
+  leadership: profileEntries,
+  education: profileEntries,
+  certifications: profileEntries,
+  languages: profileEntries,
+  achievements: profileEntries,
+});
+const profileLabels = z.object({
+  categories: z.array(z.enum(categories)).max(categories.length),
+  seniority: z.enum(levels).nullable(),
+});
+export const profileData = profileFacts.extend({ labels: profileLabels });
+export const profileView = z.object({
+  revision: z.uuid().nullable(),
+  profile: profileData,
+  max_upload_bytes: z.number().int().positive(),
+});
+export const cvDraft = z.object({
+  facts: profileFacts,
+  suggested: profileLabels,
+  incomplete: z.boolean(),
+});
+export type ProfileData = z.infer<typeof profileData>;
+export type ProfileView = z.infer<typeof profileView>;
+export type CvDraft = z.infer<typeof cvDraft>;

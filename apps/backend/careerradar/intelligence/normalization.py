@@ -84,7 +84,7 @@ CATEGORIES = {
     Category.DATA: r"data (?:scientist|science|engineer|engineering|analyst|analytics)|machine learning|נתונים",
     Category.INFRASTRUCTURE: r"devops|sre|infrastructure|platform engineer|תשתיות",
     Category.QUALITY: r"quality assurance|qa|test engineer|בדיקות תוכנה",
-    Category.PRODUCT: r"product (?:manager|owner|management)|ניהול מוצר",
+    Category.PRODUCT: r"product (?:manager|owner|management)|ניהול מוצר|מנהל(?:ת)? מוצר",
     Category.DESIGN: r"designer|ux|ui design|design (?:lead|manager|director)|product design|מעצב(?:ת)?",
     Category.SOFTWARE: r"software|developer|backend|frontend|full stack|full-stack|תוכנה|בקאנד|פרונטאנד",
 }

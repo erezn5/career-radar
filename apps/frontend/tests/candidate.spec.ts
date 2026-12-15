@@ -587,3 +587,98 @@ test("personal workspace shows a retry when the backend is unavailable", async (
   ).toHaveAttribute("href", "/en/saved");
   await expect(page.locator(".workspace-list")).toHaveCount(0);
 });
+
+test("@stack candidate reviews a CV, saves corrections, replaces a draft and deletes it", async ({
+  page,
+}, info) => {
+  await page.goto(`${backend}/en/career-profile`);
+  await expect(page).toHaveURL(/destination=career-profile$/);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, `Fixture workspace ${info.project.name}`);
+  await expect(
+    page.getByRole("heading", { name: "Career profile", level: 1 }),
+  ).toBeVisible();
+
+  const file = page.getByLabel("CV file");
+  await file.setInputFiles({
+    name: "malformed.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\nsynthetic invalid body"),
+  });
+  await page.getByRole("button", { name: "Extract profile" }).click();
+  const upload = page.getByRole("region", { name: "Upload a CV" });
+  await expect(upload.getByRole("alert")).toHaveText(
+    "The file could not be read as a PDF or DOCX.",
+  );
+
+  await file.setInputFiles("../../tests/fixtures/cv/english-pdf.pdf");
+  await page.getByRole("button", { name: "Extract profile" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Review the extracted details",
+  );
+  const titles = page.getByLabel("Job title", { exact: true });
+  await expect(titles.first()).toHaveValue("Senior Backend Engineer");
+  await expect(
+    page.getByRole("combobox", { name: "Seniority", exact: true }),
+  ).toHaveValue("");
+  await page.getByRole("button", { name: "Use suggestions" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Seniority", exact: true }),
+  ).toHaveValue("senior");
+  await titles.first().fill("Synthetic Staff Backend Engineer");
+  await accessible(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, "career-profile-cv-review-en");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("status")).toHaveText("Profile saved.");
+  await page.reload();
+  await expect(titles.first()).toHaveValue("Synthetic Staff Backend Engineer");
+
+  await page.getByRole("link", { name: "עברית" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByLabel("שם התפקיד").first()).toHaveValue(
+    "Synthetic Staff Backend Engineer",
+  );
+  await page
+    .getByLabel("קובץ קורות חיים")
+    .setInputFiles("../../tests/fixtures/cv/hebrew-docx.docx");
+  await page.getByRole("button", { name: "חילוץ פרטים לפרופיל" }).click();
+  await expect(page.getByLabel("שם התפקיד").first()).toHaveValue("מנהלת מוצר");
+  await accessible(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, "career-profile-cv-review-he");
+  await page.getByRole("button", { name: "ביטול הטיוטה" }).click();
+  await expect(page.getByLabel("שם התפקיד").first()).toHaveValue(
+    "Synthetic Staff Backend Engineer",
+  );
+
+  await page.getByRole("button", { name: "מחיקת פרופיל" }).click();
+  await expect(
+    page.getByText("למחוק את הפרטים המקצועיים השמורים?"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "מחיקת פרופיל" }).click();
+  await expect(page.getByRole("status")).toHaveText("הפרופיל נמחק.");
+  await page.reload();
+  await expect(page.getByLabel("שם התפקיד")).toHaveCount(0);
+  await expect(page.getByLabel("כישורים טכניים")).toHaveValue("");
+  await page.getByRole("button", { name: "הוספת תפקיד" }).click();
+  await page.getByLabel("שם התפקיד").fill("מהנדסת תוכנה");
+  await page.getByRole("button", { name: "שמירת פרופיל" }).click();
+  await expect(page.getByRole("status")).toHaveText("הפרופיל נשמר.");
+  await page.reload();
+  await expect(page.getByLabel("שם התפקיד")).toHaveValue("מהנדסת תוכנה");
+});
+
+test("private career profile remains disabled in guest synthetic preview", async ({
+  page,
+}) => {
+  const response = await page.goto("/en/career-profile");
+  expect(response?.status()).toBe(404);
+  await expect(
+    page.getByRole("button", { name: "Extract profile" }),
+  ).toHaveCount(0);
+  await page.goto("/en/jobs");
+  await expect(
+    page.getByRole("heading", { name: "Job explorer" }),
+  ).toBeVisible();
+});

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import (
 
 from careerradar.config import Settings
 
-SCHEMA_REVISION = "0007_workspace"
+SCHEMA_REVISION = "0008_candidate_profiles"
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
