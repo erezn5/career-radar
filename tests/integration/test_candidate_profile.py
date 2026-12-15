@@ -31,6 +31,7 @@ async def profile_app(postgres):
             "auth_google_client_secret": SecretStr("fixture"),
             "auth_admin_subjects": frozenset({"fixture-admin"}),
             "personal_workspace_enabled": True,
+            "matching_preview_enabled": True,
             "job_intelligence_enabled": True,
             "cv_max_upload_bytes": 2048,
         }
@@ -199,3 +200,101 @@ async def test_profile_endpoints_disabled_with_local_workspace_off(profile_app):
     async with app.router.lifespan_context(app), client(app, TOKENS[0]) as owner:
         assert (await owner.get(PROFILE)).status_code == 404
         assert (await owner.post(PROFILE + "/cv", headers=ORIGIN)).status_code == 404
+
+
+async def test_job_match_is_private_and_recomputed_after_every_profile_revision(profile_app):
+    from careerradar.intelligence.fixtures import load_fixture, read_fixture
+    from careerradar.intelligence.projection import rebuild_intelligence
+    from careerradar.models import Job
+
+    app, _, sessions = profile_app
+    async with sessions.begin() as session:
+        await load_fixture(session, read_fixture(CORPUS_DIR.parent / "intelligence.json"))
+        await rebuild_intelligence(session)
+        posting = await session.scalar(select(Job.id).where(Job.external_id == "as-2"))
+    path = f"/api/v1/workspace/matches/{posting}"
+    async with (
+        client(app, TOKENS[0]) as owner,
+        client(app, TOKENS[1]) as other,
+        client(app, TOKENS[2]) as admin,
+        client(app) as guest,
+        client(app, TOKENS[0], remote=True) as remote,
+    ):
+        assert (await guest.get(path)).status_code == 401
+        assert (await remote.get(path)).status_code == 404
+        values = {
+            "roles": [{"title": "Senior Data Engineer", "start": "2017", "end": "present"}],
+            "skills": ["Python", "SQL"],
+            "labels": {"seniority": "senior"},
+            "work_availability": {"remote": "available"},
+        }
+        write = await owner.put(PROFILE, headers=ORIGIN, json={"revision": None, "profile": values})
+        assert write.status_code == 200
+        evaluated = await owner.get(path)
+        assert evaluated.status_code == 200
+        assert evaluated.headers["cache-control"] == "no-store"
+        result = evaluated.json()
+        assert result["posting_id"] == str(posting) and result["canonical_id"]
+        assert result["score"] == 100 and result["state"] == "scored"
+        assert result == (await owner.get(path)).json()
+        for requester in (other, admin):
+            assert (await requester.get(path)).json()["state"] == "insufficient_evidence"
+
+        values["work_availability"] = {"remote": "unavailable"}
+        updated = await owner.put(
+            PROFILE,
+            headers=ORIGIN,
+            json={"revision": write.json()["revision"], "profile": values},
+        )
+        blocked = (await owner.get(path)).json()
+        assert blocked["state"] == "mandatory_mismatch" and blocked["score"] is None
+        assert any(
+            item["kind"] == "availability" and item["status"] == "mismatch"
+            for item in blocked["evidence"]
+        )
+        removed = await owner.delete(
+            PROFILE,
+            headers={**ORIGIN, "X-Profile-Revision": updated.json()["revision"]},
+        )
+        assert removed.status_code == 204
+        assert (await owner.get(path)).json()["state"] == "insufficient_evidence"
+
+
+async def test_matching_rejects_closed_non_synthetic_and_disabled_postings(profile_app):
+    from careerradar.intelligence.fixtures import load_fixture, read_fixture
+    from careerradar.intelligence.projection import rebuild_intelligence
+    from careerradar.models import CareerSource, Job
+    from sqlalchemy import update
+
+    app, config, sessions = profile_app
+    async with sessions.begin() as session:
+        await load_fixture(session, read_fixture(CORPUS_DIR.parent / "intelligence.json"))
+        await rebuild_intelligence(session)
+        rows = (
+            (
+                await session.execute(
+                    select(Job.external_id, Job.id, Job.source_id).where(
+                        Job.external_id.in_(["as-2", "gh-4"])
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        ids = {external: (posting, source) for external, posting, source in rows}
+        await session.execute(
+            update(CareerSource).where(CareerSource.id == ids["as-2"][1]).values(synthetic=False)
+        )
+    async with client(app, TOKENS[0]) as owner:
+        for posting, _ in ids.values():
+            assert (await owner.get(f"/api/v1/workspace/matches/{posting}")).status_code == 404
+    async with sessions() as session:
+        enabled_posting = await session.scalar(select(Job.id).where(Job.external_id == "gh-1"))
+    async with client(app, TOKENS[0]) as owner:
+        assert (await owner.get(f"/api/v1/workspace/matches/{enabled_posting}")).status_code == 200
+    for flag in ("personal_workspace_enabled", "matching_preview_enabled"):
+        disabled = create_app(config.model_copy(update={flag: False}))
+        async with disabled.router.lifespan_context(disabled), client(disabled, TOKENS[0]) as owner:
+            assert (
+                await owner.get(f"/api/v1/workspace/matches/{enabled_posting}")
+            ).status_code == 404

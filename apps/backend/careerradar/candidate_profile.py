@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from careerradar.intelligence.normalization import Category, Seniority
+from careerradar.intelligence.normalization import Arrangement, Category, Seniority
 from careerradar.models import CandidateProfile, User
 
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -62,6 +62,9 @@ class ProfileLabels(ProfileModel):
 
 class ProfileData(ProfileFacts):
     labels: ProfileLabels = Field(default_factory=ProfileLabels)
+    work_availability: dict[Arrangement, Literal["available", "unavailable"]] = Field(
+        default_factory=dict, max_length=len(Arrangement)
+    )
 
 
 class ProfileWrite(ProfileModel):

@@ -1,0 +1,42 @@
+{
+  "as_of": "2026-12-01",
+  "vacancies": [
+    ["h01","Senior Backend Software Engineer",["Tel Aviv","Hybrid"],["Build query services and own database performance","Required skills: Python, PostgreSQL","Required experience: 4 years"]],
+    ["h02","Senior Backend Software Engineer",["Jerusalem","On-site"],["Own concurrent C++ storage and garbage collection","Required skills: C++","Required arrangement: on-site"]],
+    ["h03","מהנדסת נתונים בכירה",["חיפה","מרחוק"],["תכנון צינורות עיבוד נתונים","כישורי חובה: פייתון, SQL","כישורים מועדפים: Airflow"]],
+    ["h04","Data Engineering Manager",["מרחוק"],["Manage data pipeline engineers and delivery","Required leadership: people management","Preferred skills: SQL","Required arrangement: remote"]],
+    ["h05","Senior DevOps Engineer",["הרצליה","Hybrid"],["Operate deployment and reliability systems","Required skills: Kubernetes, Terraform","Preferred skills: Docker"]],
+    ["h06","מנהל צוות תשתיות",["Tel Aviv","On-site"],["אחריות לצוות תשתיות ושרידות מערכות","ניסיון ניהולי חובה: ניהול צוות","כישורים מועדפים: Kubernetes","מתכונת חובה: במשרד"]],
+    ["h07","Security Engineer",["Remote"],["Own application security and incident response","Required skills: SIEM","Preferred skills: Python"]],
+    ["h08","מנהלת מוצר",["תל אביב","Hybrid"],["תכנון מוצר, תעדוף וניתוח מדדים","כישורים מועדפים: SQL","דרישות: ניסיון בתעשייה מתאימה"]],
+    ["h09","Senior QA Engineer",["חיפה","On-site"],["Build test automation for backend APIs. Collaborate on Python and SQL test data.","Required skills: Playwright","Required arrangement: on-site"]],
+    ["h10","Software Engineer",["Tel Aviv","Hybrid"],["Build websites and user-facing controls","Functional area: Frontend","Required skills: TypeScript, React","Preferred skills: Playwright"]],
+    ["h11","מהנדס בקאנד",["תל אביב־יפו","היברידי"],["פיתוח שירותים, ביצועים ושיפור תשתית מסד הנתונים","כישורי חובה: פייתון, PostgreSQL","ניסיון חובה: 3 שנים"]],
+    ["h12","Data Analyst",["Haifa","Remote"],["Build reports and audit business metrics","Required skills: SQL","Preferred skills: Power BI"]]
+  ],
+  "candidates": [
+    {"id":"h-a","profile":{"roles":[{"title":"מהנדסת בקאנד בכירה","start":"2017-01","end":"present"}],"skills":["פייתון","פוסטגרס","Redis"],"labels":{"seniority":"senior"},"work_availability":{"onsite":"unavailable"}},"preferences":{"locality_ids":[5000],"arrangements":["hybrid"]},"grades":[3,0,1,0,0,0,1,0,0,0,3,0]},
+    {"id":"h-b","profile":{"roles":[{"title":"Senior Backend Engineer","start":"2019","end":"present"}],"skills":["סי פלוס פלוס","Linux"],"labels":{"seniority":"senior"},"work_availability":{"onsite":"available"}},"preferences":{"locality_ids":[3000]},"grades":[1,3,0,0,0,0,0,0,0,0,1,0]},
+    {"id":"h-c","profile":{"roles":[{"title":"Senior Data Engineer","start":"2018","end":"present"}],"skills":["Python","SQL","Airflow"],"labels":{"seniority":"senior"}},"preferences":{"arrangements":["remote"],"locality_ids":[4000]},"grades":[1,0,3,1,0,0,0,1,0,0,1,2]},
+    {"id":"h-d","profile":{"roles":[{"title":"Data Engineering Manager","start":"2017","end":"present"},{"title":"מהנדס נתונים","start":"2015","end":"2017"}],"skills":["SQL","Python"],"leadership":["Led a team of seven"],"labels":{"seniority":"manager"},"work_availability":{"remote":"available","onsite":"unavailable"}},"preferences":{"arrangements":["remote"]},"grades":[0,0,2,3,0,0,0,1,0,0,0,2]},
+    {"id":"h-e","profile":{"roles":[{"title":"Senior Platform Engineer","start":"2017","end":"2022"},{"title":"Infrastructure Manager","start":"2022","end":"present"}],"skills":["קוברנטיס","Terraform","Docker"],"leadership":["ניהול צוות של חמישה"],"labels":{"seniority":"manager"},"work_availability":{"onsite":"available"}},"preferences":{"locality_ids":[5000,6400]},"grades":[0,0,0,1,3,3,0,0,0,0,0,0]},
+    {"id":"h-f","profile":{"roles":[{"title":"מהנדסת אבטחת מידע","start":"2021","end":"present"}],"skills":["SIEM","Python"],"labels":{"seniority":"mid"}},"preferences":{"arrangements":["remote"]},"grades":[1,0,0,0,0,0,3,0,0,0,1,0]},
+    {"id":"h-g","profile":{"roles":[{"title":"Senior QA Engineer","start":"2018","end":"present"}],"skills":["Playwright","TypeScript","SQL"],"labels":{"seniority":"senior"},"work_availability":{"onsite":"available"}},"preferences":{"locality_ids":[4000]},"grades":[0,0,1,0,0,0,0,0,3,1,0,1]},
+    {"id":"h-h","profile":{"roles":[{"title":"Frontend Engineer","start":"2020","end":"present"}],"skills":["TypeScript","React","Playwright"],"labels":{"seniority":"mid"}},"preferences":{"arrangements":["hybrid"]},"grades":[0,0,0,0,0,0,0,0,1,3,0,0]},
+    {"id":"h-i","profile":{"roles":[{"title":"Product Manager","start":"2017","end":"present"}],"skills":["SQL","Power BI"],"labels":{"seniority":"manager"}},"preferences":{"locality_ids":[5000]},"grades":[0,0,0,1,0,0,0,3,0,0,0,2]},
+    {"id":"h-j","profile":{},"preferences":{"locality_ids":[4000],"arrangements":["remote"]},"grades":[0,0,0,0,0,0,0,0,0,0,0,0]}
+  ],
+  "explanations": [
+    ["h-a","h01","skill","match","postgresql","profile.skills.1"],
+    ["h-a","h01","experience","match","4","profile.roles.0"],
+    ["h-a","h02","availability","mismatch","onsite","profile.work_availability.onsite"],
+    ["h-b","h01","skill","unknown","python","posting.description.2"],
+    ["h-c","h03","skill","match","airflow","profile.skills.2"],
+    ["h-c","h04","leadership","unknown",null,"posting.description.2"],
+    ["h-d","h04","leadership","match",null,"profile.leadership.0"],
+    ["h-e","h06","leadership","match",null,"profile.leadership.0"],
+    ["h-g","h09","availability","match","onsite","profile.work_availability.onsite"],
+    ["h-i","h08","unclear","uncertain",null,"posting.description.3"],
+    ["h-j","h03","skill","unknown","python","posting.description.2"]
+  ]
+}

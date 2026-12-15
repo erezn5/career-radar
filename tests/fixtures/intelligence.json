@@ -65,7 +65,7 @@
         },
         {
           "external_id": "as-2", "title": "מהנדסת נתונים בכירה",
-          "url": "https://carmel.example/jobs/data", "locations": ["חיפה", "מרחוק, ישראל"]
+          "url": "https://carmel.example/jobs/data", "locations": ["חיפה", "מרחוק, ישראל"], "description_html": "<p>פיתוח צינורות נתונים.</p><p>כישורי חובה: פייתון, SQL</p><p>ניסיון חובה: 3 שנים</p><p>מתכונת חובה: מרחוק</p>"
         },
         {
           "external_id": "as-3", "title": "Design Lead",

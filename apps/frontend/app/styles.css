@@ -1434,3 +1434,23 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.match-preview {
+  margin-block-start: 1.25rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.match-preview h3 {
+  scroll-margin-block-start: 8rem;
+}
+
+.match-preview h3,
+.match-preview h4 {
+  margin-block: 0.55rem;
+}
+
+.match-preview ul {
+  padding-inline-start: 1.25rem;
+}

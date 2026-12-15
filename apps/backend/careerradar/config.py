@@ -1,12 +1,23 @@
 from typing import Literal
 from urllib.parse import SplitResult, urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 from careerradar.domain import Provider
+
+
+class MatchingWeights(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    skills: int = Field(default=30, ge=1, le=100)
+    role: int = Field(default=30, ge=1, le=100)
+    seniority: int = Field(default=10, ge=1, le=100)
+    experience: int = Field(default=10, ge=1, le=100)
+    leadership: int = Field(default=10, ge=1, le=100)
+    preferences: int = Field(default=10, ge=1, le=100)
 
 
 class Settings(BaseSettings):
@@ -22,6 +33,8 @@ class Settings(BaseSettings):
     job_intelligence_enabled: bool = False
     admin_workspace_enabled: bool = False
     personal_workspace_enabled: bool = False
+    matching_preview_enabled: bool = False
+    matching_weights: MatchingWeights = Field(default_factory=MatchingWeights)
     cv_max_upload_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=4 * 1024 * 1024)
     auth_enabled: bool = False
     auth_google_client_id: str = ""

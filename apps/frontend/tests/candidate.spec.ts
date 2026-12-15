@@ -682,3 +682,87 @@ test("private career profile remains disabled in guest synthetic preview", async
     page.getByRole("heading", { name: "Job explorer" }),
   ).toBeVisible();
 });
+
+test("@stack job matching explains strengths, unknowns, and mandatory incompatibility", async ({
+  page,
+}, info) => {
+  await page.goto(`${backend}/en/jobs?q=${encodeURIComponent("נתונים")}`);
+  await expect(
+    page.getByRole("link", { name: "מהנדסת נתונים בכירה" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Compare with my profile" }),
+  ).toHaveCount(0);
+  await page.goto(`${backend}/en/career-profile`);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, `Fixture matching ${info.project.name}`);
+  await page.getByRole("button", { name: "Add role" }).click();
+  await page
+    .getByRole("textbox", { name: "Job title" })
+    .fill("Senior Data Engineer");
+  await page.getByRole("textbox", { name: /^Start/ }).fill("2017");
+  await page.getByRole("checkbox", { name: "Current role" }).check();
+  await page
+    .getByRole("textbox", { name: "Technical skills" })
+    .fill("Python\nSQL");
+  await page
+    .getByRole("combobox", { name: "Seniority" })
+    .selectOption("senior");
+  await page.getByText("Work availability", { exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Remote", exact: true })
+    .selectOption("unavailable");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("status")).toHaveText("Profile saved.");
+
+  await page.goto(`${backend}/en/jobs?q=${encodeURIComponent("נתונים")}`);
+  const posting = page.getByRole("link", { name: "מהנדסת נתונים בכירה" });
+  await posting.click();
+  await expect(page).toHaveURL((url) => url.searchParams.has("job"));
+  const selectedUrl = page.url();
+  const english = page.getByRole("region", { name: "Match preview" });
+  await english
+    .getByRole("button", { name: "Compare with my profile" })
+    .click();
+  await expect(english.getByRole("status")).toHaveText(
+    "A mandatory requirement conflicts with your confirmed availability.",
+  );
+  await expect(
+    english.getByText("Work availability Remote · Required · Differs"),
+  ).toBeVisible();
+  await expect(english).not.toContainText("/100");
+  await accessible(page);
+  await english
+    .getByRole("heading", { name: "Match preview" })
+    .evaluate((title) => title.scrollIntoView({ block: "start" }));
+  await capture(page, "matching-blocked-en");
+
+  await english
+    .getByRole("link", { name: "Review your career profile" })
+    .click();
+  await page.getByText("Work availability", { exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Remote", exact: true })
+    .selectOption("");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("status")).toHaveText("Profile saved.");
+  await page.goto(selectedUrl.replace("/en/jobs", "/he/jobs"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const hebrew = page.getByRole("region", { name: "תצוגת התאמה" });
+  await hebrew.getByRole("button", { name: "השוואה לפרופיל שלי" }).click();
+  await expect(hebrew.getByRole("status")).toHaveText("התאמה 75/100");
+  await expect(
+    hebrew.getByRole("heading", { name: "נקודות התאמה" }),
+  ).toBeVisible();
+  await expect(
+    hebrew.getByRole("heading", { name: "פרטים לבירור" }),
+  ).toBeVisible();
+  await expect(
+    hebrew.getByText("כישור טכני Python · חובה · מתאים"),
+  ).toBeVisible();
+  await accessible(page);
+  await hebrew
+    .getByRole("heading", { name: "תצוגת התאמה" })
+    .evaluate((title) => title.scrollIntoView({ block: "start" }));
+  await capture(page, "matching-evidence-he");
+});
