@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-12-01",
+  "vacancies": [
+    ["d01", "Senior C++ Backend Engineer", ["Tel Aviv", "Hybrid"], ["Own storage APIs", "Required skills: C++, PostgreSQL", "Required experience: 4 years"]],
+    ["d02", "מהנדסת תשתיות בכירה", ["חיפה", "מרחוק"], ["אחריות לתשתיות פריסה", "כישורי חובה: קוברנטיס, Docker", "ניסיון חובה: 3 שנים"]],
+    ["d03", "Backend Engineering Manager", ["Tel Aviv", "Hybrid"], ["Coach API engineers", "Required leadership: people management", "Preferred skills: Python"]],
+    ["d04", "Senior Backend Engineer", ["Jerusalem", "On-site"], ["Maintain service APIs in Python", "Required skills: Python", "Required arrangement: on-site"]],
+    ["d05", "Product Designer", ["Remote"], ["Own interface design", "Required skills: Figma"]],
+    ["d06", "Platform Engineer", ["Haifa", "Hybrid"], ["Operate build and deployment systems", "Required skills: Kubernetes", "Preferred skills: Python"]],
+    ["d07", "Quality Assurance Engineer", ["Jerusalem", "On-site"], ["Design test plans", "Required skills: Playwright"]],
+    ["d08", "Backend Software Engineer", ["Tel Aviv", "Hybrid"], ["Maintain APIs in Python. Experience with other runtime tools is useful.", "Required skills: Python or Java"]]
+  ],
+  "candidates": [
+    {"id":"d-a","profile":{"roles":[{"title":"מהנדסת בקאנד בכירה","start":"2018","end":"present"}],"skills":["סי פלוס פלוס","פוסטגרס","Python"],"labels":{"seniority":"senior"},"work_availability":{"onsite":"unavailable"}},"preferences":{"locality_ids":[5000],"arrangements":["hybrid"]},"grades":[3,0,1,0,0,1,0,2]},
+    {"id":"d-b","profile":{"roles":[{"title":"Senior Platform Engineer","start":"2019","end":"present"}],"skills":["Kubernetes","Docker","Terraform"],"labels":{"seniority":"senior"}},"preferences":{"locality_ids":[4000]},"grades":[0,3,0,0,0,3,0,1]},
+    {"id":"d-c","profile":{"roles":[{"title":"Backend Engineering Manager","start":"2017","end":"present"}],"skills":["Python"],"leadership":["Managed a team of five"],"labels":{"seniority":"manager"}},"preferences":{},"grades":[1,0,3,2,0,0,0,2]},
+    {"id":"d-d","profile":{"roles":[{"title":"Product Designer","start":"2021","end":"present"}],"skills":["Figma"]},"preferences":{"arrangements":["remote"]},"grades":[0,0,0,0,3,0,0,0]}
+  ],
+  "explanations": [
+    ["d-a","d01","skill","match","cpp","profile.skills.0"],
+    ["d-a","d04","availability","mismatch","onsite","profile.work_availability.onsite"],
+    ["d-a","d08","unclear","uncertain",null,"posting.description.2"],
+    ["d-c","d03","leadership","match",null,"profile.leadership.0"]
+  ]
+}
