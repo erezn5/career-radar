@@ -36,6 +36,7 @@ async function capture(page: Page, name: string) {
   const directory = process.env.CAREERRADAR_SCREENSHOTS_DIR;
   if (!directory) return;
   await mkdir(directory, { recursive: true });
+  await page.locator(".spinner").waitFor({ state: "hidden", timeout: 10_000 });
   await page.screenshot({
     path: join(directory, `${test.info().project.name}-${name}.png`),
     animations: "disabled",
@@ -104,6 +105,36 @@ test("English dashboard, search results and browser health", async ({
   await accessible(page);
   await capture(page, "en-search-light");
   expect(errors).toEqual([]);
+});
+
+test("responsive layouts and keyboard entry work at phone, tablet and desktop widths", async ({
+  page,
+}) => {
+  await page.goto("/en/jobs");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#content$/);
+
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto("/en/jobs");
+    await expect(
+      page.getByRole("heading", { name: "Job explorer", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Senior Backend Engineer" }),
+    ).toBeVisible();
+    await accessible(page);
+    await page.goto("/he/jobs");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(
+      page.getByRole("heading", { name: "חיפוש משרות", level: 1 }),
+    ).toBeVisible();
+    await accessible(page);
+  }
 });
 
 test("filters, cursor pagination and job detail navigation", async ({
