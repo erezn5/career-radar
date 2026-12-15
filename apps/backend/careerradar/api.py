@@ -42,7 +42,7 @@ from careerradar.auth import (
     Profile,
     SessionView,
 )
-from careerradar.config import Settings
+from careerradar.config import MatchingWeights, Settings
 from careerradar.db import SCHEMA_REVISION, create_engine, create_sessions
 from careerradar.domain import Completeness, JobStatus, Provider, RunStatus, Trigger
 from careerradar.intelligence.candidate import (
@@ -54,6 +54,7 @@ from careerradar.intelligence.candidate import (
     candidate_posting,
 )
 from careerradar.intelligence.fixtures import local_fixture_settings
+from careerradar.intelligence.match_preview import MatchPreview, posting_match
 from careerradar.intelligence.search import CursorError, SearchFilters, SearchPage, search_jobs
 from careerradar.logging import configure_logging
 from careerradar.models import (
@@ -300,6 +301,7 @@ def create_app(
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
         application.state.personal_workspace_enabled = workspace_enabled
+        application.state.matching_weights = config.matching_weights
         application.state.cv_max_upload_bytes = config.cv_max_upload_bytes
         application.state.cv_upload_slots = asyncio.Semaphore(2)
         application.state.authentication = (
@@ -511,6 +513,16 @@ def create_app(
             limit = cast(int, request.app.state.cv_max_upload_bytes)
             data = await cv_upload.read_private_body(request, limit)
             return await cv_upload.extract_draft(data, content_type)
+
+    @personal.get("/matches/{posting_id}")
+    async def match_preview(
+        request: Request, session: Session, owner: WorkspaceOwner, posting_id: UUID
+    ) -> MatchPreview:
+        weights = cast(MatchingWeights, request.app.state.matching_weights)
+        preview = await posting_match(session, owner, posting_id, weights)
+        if preview is None:
+            raise HTTPException(404, "Vacancy unavailable")
+        return preview
 
     application.include_router(personal)
 
