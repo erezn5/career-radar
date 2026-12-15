@@ -73,3 +73,12 @@ English/Hebrew visual and accessibility regression coverage. The app remains a
 private local synthetic-data experience. Live data, commercial rights, search
 quality, and production release continue as separate acceptance gates. See
 [the design audit and screenshot evidence](docs/phase-3-5-premium-ui.md).
+
+## Phase 4.0 — CV intelligence and candidate profiles
+
+The local candidate workspace supports optional PDF and DOCX import,
+deterministic bilingual profile drafts, and manual profile review, editing
+and deletion. Only candidate-confirmed fields are stored. Phase 4.1 can use
+confirmed synthetic profiles after engineering acceptance. Real CV
+processing, external model use, production release and data acquisition
+remain separately gated. [Architecture and evaluation](docs/phase-4-0-candidate-profiles.md).

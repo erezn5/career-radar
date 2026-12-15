@@ -2,6 +2,7 @@ import { z } from "zod";
 import { localApiOrigin, sessionHeaders } from "./account";
 import {
   candidatePreferences,
+  profileView,
   savedJobs,
   trackedApplications,
   type ApplicationStatus,
@@ -14,7 +15,11 @@ export function workspaceEnabled() {
   );
 }
 
-export async function workspaceRequest(path: string, init: RequestInit = {}) {
+export async function workspaceRequest(
+  path: string,
+  init: RequestInit = {},
+  timeout = 4000,
+) {
   const origin = localApiOrigin();
   if (!origin || !workspaceEnabled()) throw new Error("Workspace unavailable");
   const requestHeaders = new Headers(await sessionHeaders(origin));
@@ -26,7 +31,9 @@ export async function workspaceRequest(path: string, init: RequestInit = {}) {
     headers: requestHeaders,
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(4000),
+    signal: init.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeout)])
+      : AbortSignal.timeout(timeout),
   });
 }
 
@@ -46,6 +53,10 @@ export function loadApplications(offset: number, status?: ApplicationStatus) {
   const query = new URLSearchParams({ offset: String(offset) });
   if (status) query.set("status", status);
   return load(`applications?${query}`, trackedApplications);
+}
+
+export function loadCareerProfile() {
+  return load("profile", profileView);
 }
 
 export function loadPreferences() {

@@ -21,7 +21,8 @@ export async function Shell({
     | "sign-in"
     | "saved"
     | "applications"
-    | "preferences";
+    | "preferences"
+    | "career-profile";
   alternate?: string;
   children: ReactNode;
 }) {
@@ -30,7 +31,12 @@ export async function Shell({
   const suffix = section === "dashboard" ? "" : `/${section}`;
   const admin = section === "admin";
   const account = await loadAccount();
-  const personal = ["saved", "applications", "preferences"].includes(section);
+  const personal = [
+    "saved",
+    "applications",
+    "preferences",
+    "career-profile",
+  ].includes(section);
   return (
     <div className={admin ? "workspace admin-workspace" : "workspace"}>
       <a className="skip" href="#content">

@@ -9,7 +9,7 @@ import { workspaceEnabled } from "../../lib/workspace";
 import { Shell } from "./shell";
 import { Loading } from "./states";
 
-type Section = "saved" | "applications" | "preferences";
+type Section = "saved" | "applications" | "preferences" | "career-profile";
 
 export async function PersonalPage({
   locale,
@@ -34,6 +34,7 @@ export async function PersonalPage({
     ["saved", t.savedJobs],
     ["applications", t.applications],
     ["preferences", t.preferences],
+    ["career-profile", t.careerProfile],
   ] as const;
   return (
     <Shell locale={locale} section={section}>

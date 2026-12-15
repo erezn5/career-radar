@@ -24,7 +24,8 @@ export default async function SignIn({
     requested === "jobs" ||
     requested === "saved" ||
     requested === "applications" ||
-    requested === "preferences";
+    requested === "preferences" ||
+    requested === "career-profile";
   const destination =
     requested === "admin" || (personalDestination && workspaceEnabled())
       ? requested

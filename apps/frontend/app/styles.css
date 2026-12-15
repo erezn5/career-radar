@@ -1396,3 +1396,41 @@ textarea:focus-visible {
     animation-duration: 0.01ms !important;
   }
 }
+
+.profile-edit {
+  display: grid;
+  gap: 0.85rem;
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.profile-role,
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.profile-role .field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.profile-role input:not([type="checkbox"]),
+.profile-fields textarea {
+  inline-size: 100%;
+}
+
+.profile-delete {
+  margin-block-start: 1.25rem;
+}
+
+@media (max-width: 680px) {
+  .profile-role,
+  .profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
