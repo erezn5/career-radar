@@ -55,6 +55,12 @@ from careerradar.intelligence.candidate import (
 )
 from careerradar.intelligence.fixtures import local_fixture_settings
 from careerradar.intelligence.match_preview import MatchPreview, posting_match
+from careerradar.intelligence.recommendations import (
+    RecommendationPage,
+    RecommendationSort,
+    StaleRecommendations,
+    recommendations,
+)
 from careerradar.intelligence.search import CursorError, SearchFilters, SearchPage, search_jobs
 from careerradar.logging import configure_logging
 from careerradar.models import (
@@ -302,6 +308,7 @@ def create_app(
         application.state.admin_workspace_enabled = admin_enabled
         application.state.personal_workspace_enabled = workspace_enabled
         application.state.matching_preview_enabled = config.matching_preview_enabled
+        application.state.recommendations_enabled = config.recommendations_enabled
         application.state.matching_weights = config.matching_weights
         application.state.cv_max_upload_bytes = config.cv_max_upload_bytes
         application.state.cv_upload_slots = asyncio.Semaphore(2)
@@ -528,6 +535,28 @@ def create_app(
         if preview is None:
             raise HTTPException(404, "Vacancy unavailable")
         return preview
+
+    async def require_recommendations(request: Request) -> None:
+        if not request.app.state.recommendations_enabled:
+            raise HTTPException(404, "Not found")
+
+    @personal.get(
+        "/recommendations",
+        dependencies=[Depends(require_matching_preview), Depends(require_recommendations)],
+    )
+    async def recommended_jobs(
+        request: Request,
+        session: Session,
+        owner: WorkspaceOwner,
+        sort: RecommendationSort = "best",
+        limit: Annotated[int, Query(ge=1, le=20)] = 10,
+        cursor: Annotated[str | None, Query(pattern=r"^[0-9]{1,3}\.[a-f0-9]{32}$")] = None,
+    ) -> RecommendationPage:
+        weights = cast(MatchingWeights, request.app.state.matching_weights)
+        try:
+            return await recommendations(session, owner, weights, sort, limit, cursor)
+        except StaleRecommendations:
+            raise HTTPException(409, "Recommendations changed. Start again.") from None
 
     application.include_router(personal)
 

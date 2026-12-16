@@ -32,6 +32,7 @@ async def profile_app(postgres):
             "auth_admin_subjects": frozenset({"fixture-admin"}),
             "personal_workspace_enabled": True,
             "matching_preview_enabled": True,
+            "recommendations_enabled": True,
             "job_intelligence_enabled": True,
             "cv_max_upload_bytes": 2048,
         }
@@ -299,3 +300,145 @@ async def test_matching_rejects_closed_non_synthetic_and_disabled_postings(profi
             assert (
                 await owner.get(f"/api/v1/workspace/matches/{enabled_posting}")
             ).status_code == 404
+
+
+RECOMMENDED = "/api/v1/workspace/recommendations"
+
+
+@pytest.fixture
+async def recommendation_app(profile_app):
+    from careerradar.intelligence.fixtures import load_fixture, read_fixture
+    from careerradar.intelligence.projection import rebuild_intelligence
+
+    app, config, sessions = profile_app
+    fixture = read_fixture(CORPUS_DIR.parent / "intelligence.json")
+    for board in fixture.boards:
+        for posting in board.postings:
+            if posting.external_id in {"gh-1", "lv-1", "as-1", "gh-4"}:
+                posting.description_html = (
+                    "<p>Required skills: Python, SQL</p><p>Preferred skills: Go</p>"
+                )
+    async with sessions.begin() as session:
+        await load_fixture(session, fixture)
+        await rebuild_intelligence(session)
+    return app, config, sessions
+
+
+async def test_recommendations_are_private_canonical_and_keep_the_individual_score(
+    recommendation_app,
+):
+    app, _, _ = recommendation_app
+    async with (
+        client(app, TOKENS[0]) as owner,
+        client(app, TOKENS[1]) as other,
+        client(app) as guest,
+    ):
+        assert (await guest.get(RECOMMENDED)).status_code == 401
+        assert (await owner.get(RECOMMENDED)).json()["state"] == "profile_needed"
+        payload = {
+            "roles": [{"title": "Senior Backend Engineer"}],
+            "skills": ["Python", "SQL"],
+            "labels": {"seniority": "senior"},
+        }
+        write = await owner.put(
+            PROFILE, headers=ORIGIN, json={"revision": None, "profile": payload}
+        )
+        assert write.status_code == 200
+        response = await owner.get(RECOMMENDED, params={"limit": 1})
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
+        first = response.json()
+        assert len(first["items"]) == 1 and first["next_cursor"]
+        item = first["items"][0]
+        individual = (await owner.get(f"/api/v1/workspace/matches/{item['posting_id']}")).json()
+        assert item["score"] == individual["score"]
+        cursor = {"cursor": first["next_cursor"], "limit": 1}
+        second = (await owner.get(RECOMMENDED, params=cursor)).json()
+        assert len(second["items"]) == 1 and second["next_cursor"] is None
+        assert item["canonical_id"] != second["items"][0]["canonical_id"]
+        assert (await owner.get(RECOMMENDED, params={"limit": 1})).json() == first
+        assert (await other.get(RECOMMENDED, params=cursor)).status_code == 409
+        assert (await other.get(RECOMMENDED)).json()["items"] == []
+        assert (await owner.get(RECOMMENDED, params={"cursor": "invalid"})).status_code == 422
+
+        updated = await owner.put(
+            "/api/v1/workspace/preferences", headers=ORIGIN, json={"locality_ids": [4000]}
+        )
+        assert updated.status_code == 200
+        assert (await owner.get(RECOMMENDED, params=cursor)).status_code == 409
+        revision = write.json()["revision"]
+        changed = await owner.put(
+            PROFILE,
+            headers=ORIGIN,
+            json={
+                "revision": revision,
+                "profile": {"roles": [{"title": "Security Engineer"}], "skills": ["SIEM"]},
+            },
+        )
+        assert changed.status_code == 200
+        assert (await owner.get(RECOMMENDED)).json()["items"] == []
+        assert (
+            await owner.delete(
+                PROFILE,
+                headers={**ORIGIN, "X-Profile-Revision": changed.json()["revision"]},
+            )
+        ).status_code == 204
+        assert (await owner.get(RECOMMENDED)).json()["state"] == "profile_needed"
+
+
+async def test_recommendations_apply_active_synthetic_session_and_feature_boundaries(
+    recommendation_app,
+):
+    from careerradar.domain import JobStatus
+    from careerradar.models import CareerSource, Job
+    from sqlalchemy import update
+
+    app, config, sessions = recommendation_app
+    values = {
+        "roles": [{"title": "Senior Backend Engineer"}],
+        "skills": ["Python", "SQL"],
+        "labels": {"seniority": "senior"},
+    }
+    async with client(app, TOKENS[0]) as owner, client(app, TOKENS[0], remote=True) as remote:
+        assert (await remote.get(RECOMMENDED)).status_code == 404
+        assert (
+            await owner.put(PROFILE, headers=ORIGIN, json={"revision": None, "profile": values})
+        ).status_code == 200
+        assert len((await owner.get(RECOMMENDED)).json()["items"]) == 2
+        async with sessions.begin() as session:
+            await session.execute(
+                update(Job)
+                .where(Job.external_id.in_(["gh-1", "lv-1"]))
+                .values(status=JobStatus.SUSPECTED_STALE)
+            )
+            await session.execute(
+                update(CareerSource)
+                .where(
+                    CareerSource.id
+                    == select(Job.source_id).where(Job.external_id == "as-1").scalar_subquery()
+                )
+                .values(synthetic=False)
+            )
+        assert (await owner.get(RECOMMENDED)).json() == {
+            "items": [],
+            "next_cursor": None,
+            "state": "no_matches",
+        }
+        for flag in (
+            "personal_workspace_enabled",
+            "matching_preview_enabled",
+            "recommendations_enabled",
+        ):
+            disabled = create_app(config.model_copy(update={flag: False}))
+            async with (
+                disabled.router.lifespan_context(disabled),
+                client(disabled, TOKENS[0]) as denied,
+            ):
+                assert (await denied.get(RECOMMENDED)).status_code == 404
+        async with sessions.begin() as session:
+            await session.execute(
+                update(UserSession)
+                .where(UserSession.token_digest == digest(TOKENS[0]))
+                .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+            )
+        assert (await owner.get(RECOMMENDED)).status_code == 401

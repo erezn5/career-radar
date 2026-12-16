@@ -5,11 +5,12 @@ import { loadAccount } from "../../lib/account";
 import type { Vacancy } from "../../lib/contracts";
 import { strings } from "../../lib/i18n";
 import { jobsLink, type Locale } from "../../lib/search";
-import { workspaceEnabled } from "../../lib/workspace";
+import { recommendationsEnabled, workspaceEnabled } from "../../lib/workspace";
 import { Shell } from "./shell";
 import { Loading } from "./states";
 
-type Section = "saved" | "applications" | "preferences" | "career-profile";
+type Section =
+  "saved" | "applications" | "preferences" | "career-profile" | "recommended";
 
 export async function PersonalPage({
   locale,
@@ -35,12 +36,16 @@ export async function PersonalPage({
     ["applications", t.applications],
     ["preferences", t.preferences],
     ["career-profile", t.careerProfile],
+    ["recommended", t.recommended],
   ] as const;
+  const visible = sections.filter(
+    ([route]) => route !== "recommended" || recommendationsEnabled(),
+  );
   return (
     <Shell locale={locale} section={section}>
       <div className="personal-workspace">
         <nav className="admin-sections" aria-label={t.workspace}>
-          {sections.map(([route, label]) => (
+          {visible.map(([route, label]) => (
             <Link
               key={route}
               href={`/${locale}/${route}`}

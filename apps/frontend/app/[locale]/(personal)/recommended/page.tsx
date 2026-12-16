@@ -1,0 +1,268 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { JobActions } from "../../../components/job-actions";
+import {
+  EvidenceGroup,
+  evidenceText,
+} from "../../../components/match-evidence";
+import {
+  PersonalPage,
+  WorkspaceFailure,
+} from "../../../components/personal-page";
+import type { RecommendationPage } from "../../../../lib/contracts";
+import { strings } from "../../../../lib/i18n";
+import { matchCopy } from "../../../../lib/match-copy";
+import { jobsLink, type Locale } from "../../../../lib/search";
+import { readLocale, type LocaleParams } from "../../../../lib/server-locale";
+import {
+  loadRecommendations,
+  loadSaved,
+  recommendationsEnabled,
+} from "../../../../lib/workspace";
+
+const english = {
+  best: "Best matches",
+  newest: "Recently discovered",
+  details: "Why this matches",
+  score: "Compatibility",
+  unknown: "Check this requirement",
+  profileNeeded:
+    "Tell us about a role and the skills or experience you used to get recommendations.",
+  noMatches:
+    "No strong matches appeared in the jobs reviewed. You can update your profile or browse all jobs.",
+  changed:
+    "Your recommendations changed. Start again to see the latest results.",
+  edit: "Edit career profile",
+  browse: "Browse all jobs",
+  more: "Next recommendations",
+};
+const hebrew: typeof english = {
+  best: "ההתאמות הטובות ביותר",
+  newest: "משרות שהתגלו לאחרונה",
+  details: "למה המשרה מתאימה",
+  score: "התאמה",
+  unknown: "דרישה שכדאי לבדוק",
+  profileNeeded:
+    "כדי לקבל המלצות, הוסיפו לפרופיל תפקיד ואת הכישורים או הניסיון שרכשתם בו.",
+  noMatches:
+    "במשרות שנבדקו לא נמצאו התאמות חזקות. אפשר לעדכן את הפרופיל או לעיין בכל המשרות.",
+  changed: "ההמלצות השתנו. התחילו מחדש כדי לראות את התוצאות העדכניות.",
+  edit: "עריכת הפרופיל המקצועי",
+  browse: "לכל המשרות",
+  more: "המלצות נוספות",
+};
+
+export const dynamic = "force-dynamic";
+
+function EvidenceSummary({
+  evidence,
+  locale,
+}: {
+  evidence: RecommendationPage["items"][number]["strengths"][number];
+  locale: Locale;
+}) {
+  const { label, value } = evidenceText(evidence, locale);
+  return (
+    <>
+      {label}
+      {value && (
+        <>
+          {" "}
+          <bdi>{value}</bdi>
+        </>
+      )}
+    </>
+  );
+}
+
+async function RecommendedJobs({
+  locale,
+  sort,
+  cursor,
+}: {
+  locale: Locale;
+  sort: "best" | "newest";
+  cursor?: string;
+}) {
+  const copy = locale === "he" ? hebrew : english;
+  const match = matchCopy(locale);
+  const t = strings(locale);
+  const root = `/${locale}/recommended`;
+  const list = (order: string, next?: string) =>
+    `${root}?${new URLSearchParams({ sort: order, ...(next ? { cursor: next } : {}) })}`;
+
+  const page = await loadRecommendations(sort, cursor).catch(() => null);
+  if (page?.state === "expired")
+    redirect(`/${locale}/sign-in?destination=recommended`);
+  if (!page) return <WorkspaceFailure locale={locale} href={list(sort)} />;
+  if (page.state === "changed") {
+    return (
+      <div className="card state" role="status">
+        <p>{copy.changed}</p>
+        <Link href={list(sort)} prefetch={false}>
+          {t.first}
+        </Link>
+      </div>
+    );
+  }
+  const saves = page.items.length
+    ? await loadSaved(
+        0,
+        page.items.map((item) => item.posting_id),
+      ).catch(() => null)
+    : { items: [] };
+  if (!saves)
+    return <WorkspaceFailure locale={locale} href={list(sort, cursor)} />;
+
+  return (
+    <>
+      <nav className="pagination" aria-label={t.sort}>
+        {(["best", "newest"] as const).map((value) => (
+          <Link
+            className="button secondary"
+            key={value}
+            href={list(value)}
+            prefetch={false}
+            aria-current={sort === value ? "page" : undefined}
+          >
+            {copy[value]}
+          </Link>
+        ))}
+      </nav>
+      {page.items.length === 0 ? (
+        <div className="card state">
+          <p>
+            {page.state === "profile_needed"
+              ? copy.profileNeeded
+              : copy.noMatches}
+          </p>
+          <div className="job-actions">
+            <Link
+              className="button secondary"
+              href={`/${locale}/career-profile`}
+            >
+              {copy.edit}
+            </Link>
+            <Link href={`/${locale}/jobs`}>{copy.browse}</Link>
+          </div>
+        </div>
+      ) : (
+        <ul className="workspace-list">
+          {page.items.map((item) => {
+            const date = new Intl.DateTimeFormat(locale, {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            });
+            const summary =
+              item.strengths.find((evidence) => evidence.kind === "skill") ??
+              item.strengths[0];
+            return (
+              <li key={item.canonical_id} className="card workspace-card">
+                <h2>
+                  <Link
+                    href={jobsLink(locale, {}, item.posting_id) + "#details"}
+                  >
+                    <bdi>{item.title}</bdi>
+                  </Link>
+                </h2>
+                <p className="muted">
+                  <bdi>{item.company}</bdi>
+                  {" · "}
+                  <bdi>{item.locations.join(" · ")}</bdi>
+                </p>
+                <p>
+                  <strong>
+                    {copy.score} <bdi>{item.score}/100</bdi>
+                  </strong>
+                  {" · "}
+                  {t.firstSeen}{" "}
+                  <time dateTime={item.discovered_at}>
+                    {date.format(new Date(item.discovered_at))}
+                  </time>
+                </p>
+                {summary && (
+                  <p>
+                    {match.strengths}
+                    {" · "}
+                    <EvidenceSummary evidence={summary} locale={locale} />
+                  </p>
+                )}
+                {item.unknown_requirements[0] && (
+                  <p>
+                    {copy.unknown}
+                    {" · "}
+                    <EvidenceSummary
+                      evidence={item.unknown_requirements[0]}
+                      locale={locale}
+                    />
+                  </p>
+                )}
+                <details>
+                  <summary>{copy.details}</summary>
+                  <EvidenceGroup
+                    title={match.strengths}
+                    locale={locale}
+                    items={item.strengths}
+                  />
+                  <EvidenceGroup
+                    title={match.unknowns}
+                    locale={locale}
+                    items={item.unknown_requirements}
+                  />
+                </details>
+                <JobActions
+                  locale={locale}
+                  postingId={item.posting_id}
+                  saved={saves.items.find(
+                    (saved) => saved.canonical_id === item.canonical_id,
+                  )}
+                  signedIn
+                  detail
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(cursor || page.next_cursor) && (
+        <nav className="pagination" aria-label={t.pagination}>
+          {cursor && (
+            <Link href={list(sort)} prefetch={false}>
+              {t.first}
+            </Link>
+          )}
+          {page.next_cursor && (
+            <Link
+              className="button secondary"
+              href={list(sort, page.next_cursor)}
+              prefetch={false}
+            >
+              {copy.more}
+            </Link>
+          )}
+        </nav>
+      )}
+    </>
+  );
+}
+
+export default async function Recommended({
+  params,
+  searchParams,
+}: LocaleParams & {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  if (!recommendationsEnabled()) notFound();
+  const [locale, query] = await Promise.all([readLocale(params), searchParams]);
+  const sort = query.sort === "newest" ? "newest" : "best";
+  const cursor =
+    typeof query.cursor === "string" &&
+    /^\d{1,3}\.[a-f0-9]{32}$/.test(query.cursor)
+      ? query.cursor
+      : undefined;
+  return (
+    <PersonalPage locale={locale} section="recommended">
+      <RecommendedJobs locale={locale} sort={sort} cursor={cursor} />
+    </PersonalPage>
+  );
+}

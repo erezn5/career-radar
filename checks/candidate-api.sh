@@ -10,6 +10,7 @@ uv run --locked careerradar load-intelligence-fixture tests/fixtures/intelligenc
 if [ "${CAREERRADAR_MOCK_OIDC:-}" = "true" ]; then
   export CAREERRADAR_PERSONAL_WORKSPACE_ENABLED=true
   export CAREERRADAR_MATCHING_PREVIEW_ENABLED=true
+  export CAREERRADAR_RECOMMENDATIONS_ENABLED=true
   exec uv run --locked python -m checks.mock_oidc
 fi
 exec uv run --locked uvicorn careerradar.api:app --no-access-log --host 127.0.0.1 --port "${CAREERRADAR_TEST_API_PORT:-8181}"
