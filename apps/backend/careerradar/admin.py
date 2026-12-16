@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from careerradar.domain import JobStatus, RunStatus
+from careerradar.domain import EventType, JobStatus, RunStatus
 from careerradar.models import (
     CanonicalMembership,
     CareerSource,
@@ -61,6 +61,8 @@ class AdminOverview(BaseModel):
     last_complete_collection_at: datetime | None
     stale_enabled_sources: int
     outstanding_anomalies: int
+    window_discoveries: int
+    window_closures: int
     recent_runs: list[RecentRunRow]
 
 
@@ -218,6 +220,24 @@ async def overview(session: AsyncSession, now: datetime | None = None) -> AdminO
         )
     )
     recent = await recent_run_rows(session, limit=10)
+    activity = dict(
+        (
+            await session.execute(
+                select(JobEvent.event_type, func.count(JobEvent.id))
+                .join(Job, Job.id == JobEvent.job_id)
+                .join(CareerSource, CareerSource.id == Job.source_id)
+                .where(
+                    CareerSource.synthetic.is_(True),
+                    JobEvent.occurred_at >= since,
+                    JobEvent.occurred_at <= now,
+                    JobEvent.event_type.in_((EventType.DISCOVERED, EventType.CLOSED)),
+                )
+                .group_by(JobEvent.event_type)
+            )
+        )
+        .tuples()
+        .all()
+    )
     attempts = len(runs)
     return AdminOverview(
         window_days=7,
@@ -235,6 +255,8 @@ async def overview(session: AsyncSession, now: datetime | None = None) -> AdminO
         last_complete_collection_at=last_complete,
         stale_enabled_sources=stale_sources,
         outstanding_anomalies=anomalies or 0,
+        window_discoveries=activity.get(EventType.DISCOVERED, 0),
+        window_closures=activity.get(EventType.CLOSED, 0),
         recent_runs=recent,
     )
 

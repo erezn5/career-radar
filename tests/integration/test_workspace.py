@@ -158,6 +158,8 @@ async def test_saves_retained_when_groups_merge_and_removable_in_one_click(perso
         items = (await owner.get(f"{BASE}/saved?posting_id={first}")).json()["items"]
         assert {item["posting_id"] for item in items} == {str(first), str(second)}
         assert len({item["canonical_id"] for item in items}) == 1
+        pipeline = (await owner.get(f"{BASE}/saved?exclude_tracked=true")).json()["items"]
+        assert len(pipeline) == 1 and pipeline[0]["canonical_id"] == items[0]["canonical_id"]
         removed = await owner.delete(f"{BASE}/saved/{first}?opportunity=true", headers=ORIGIN)
         assert removed.status_code == 204
         assert (await owner.get(f"{BASE}/saved")).json()["items"] == []
@@ -281,3 +283,81 @@ async def test_guest_csrf_local_gates_and_private_validation(personal):
             client_for(disabled, TOKENS[0]) as client,
         ):
             assert (await client.get(f"{BASE}/saved")).status_code == 404
+
+
+async def test_pipeline_creation_deduplicates_current_canonical_opportunities(personal):
+    app, _, jobs, _ = personal
+    first, alias = jobs["gh-1"], jobs["lv-1"]
+    async with client_for(app, TOKENS[0]) as owner, client_for(app, TOKENS[0]) as concurrent:
+        saved = await owner.put(f"{BASE}/saved/{first}", headers=ORIGIN)
+        assert saved.status_code == 200
+        responses = await asyncio.gather(
+            owner.post(f"{BASE}/applications/{first}", headers=ORIGIN, json=DETAILS),
+            concurrent.post(f"{BASE}/applications/{alias}", headers=ORIGIN, json=DETAILS),
+        )
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        rows = (await owner.get(f"{BASE}/applications")).json()["items"]
+        assert len(rows) == 1
+        assert rows[0]["posting_id"] in {str(first), str(alias)}
+        assert rows[0]["locations"]
+        assert (await owner.get(f"{BASE}/saved?exclude_tracked=true")).json()["items"] == []
+        assert len((await owner.get(f"{BASE}/saved")).json()["items"]) == 1
+
+
+async def test_pipeline_move_is_private_and_preserves_dates_and_notes(personal):
+    app, _, jobs, _ = personal
+    posting = jobs["gh-1"]
+    url = f"{BASE}/applications/{posting}"
+    move = {"previous_status": "applied", "status": "withdrawn"}
+    async with (
+        client_for(app, TOKENS[0]) as owner,
+        client_for(app, TOKENS[1]) as other,
+        client_for(app, TOKENS[2]) as admin,
+        client_for(app) as guest,
+    ):
+        assert (await owner.post(url, headers=ORIGIN, json=DETAILS)).status_code == 201
+        assert (await guest.patch(url, headers=ORIGIN, json=move)).status_code == 401
+        assert (await other.patch(url, headers=ORIGIN, json=move)).status_code == 404
+        assert (await admin.patch(url, headers=ORIGIN, json=move)).status_code == 404
+        assert (await owner.patch(url, json=move)).status_code == 403
+        assert (
+            await owner.patch(url, headers=ORIGIN, json={**move, "user_id": str(posting)})
+        ).status_code == 422
+        result = await owner.patch(url, headers=ORIGIN, json=move)
+        assert result.status_code == 204
+        assert result.headers["cache-control"] == "no-store"
+        assert (await owner.patch(url, headers=ORIGIN, json=move)).status_code == 204
+        assert (
+            await owner.patch(url, headers=ORIGIN, json={**move, "status": "offer"})
+        ).status_code == 409
+        rows = (
+            await owner.get(
+                f"{BASE}/applications", params={"status": "closed", "posting_id": str(posting)}
+            )
+        ).json()["items"]
+        assert len(rows) == 1
+        assert rows[0]["applied_on"] == DETAILS["applied_on"]
+        assert rows[0]["notes"] == DETAILS["notes"]
+        assert rows[0]["status"] == "withdrawn"
+        assert (await other.get(f"{BASE}/applications?posting_id={posting}")).json()["items"] == []
+
+
+async def test_pipeline_search_filters_names_locations_and_literal_wildcards(personal):
+    app, _, jobs, _ = personal
+    posting = jobs["gh-1"]
+    async with client_for(app, TOKENS[0]) as owner:
+        saved = await owner.put(f"{BASE}/saved/{posting}", headers=ORIGIN)
+        assert saved.status_code == 200
+        assert (
+            await owner.post(f"{BASE}/applications/{posting}", headers=ORIGIN, json=DETAILS)
+        ).status_code == 201
+        row = saved.json()
+        for term in (row["company"], row["locations"][0], "Backend"):
+            for path in ("saved", "applications"):
+                filtered = await owner.get(f"{BASE}/{path}", params={"q": term})
+                assert filtered.status_code == 200
+                assert [item["posting_id"] for item in filtered.json()["items"]] == [str(posting)]
+        for term in ("_%", "Synthetic note", "' OR true"):
+            response = await owner.get(f"{BASE}/applications", params={"q": term})
+            assert response.status_code == 200
+            assert response.json()["items"] == []

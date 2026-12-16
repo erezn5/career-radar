@@ -338,7 +338,7 @@ export function CareerProfileForm({
   return (
     <>
       <section
-        className="card workspace-card"
+        className="card workspace-card profile-upload"
         aria-labelledby="cv-upload-title"
       >
         <h2 id="cv-upload-title">{copy.upload}</h2>
@@ -366,14 +366,18 @@ export function CareerProfileForm({
             </bdi>
           </p>
           <div>
-            <button className="button secondary" disabled={busy !== null}>
+            <button
+              type="submit"
+              className="button secondary"
+              disabled={busy !== null}
+            >
               {copy.extract}
             </button>
           </div>
         </form>
         {busy === "extract" && <p role="status">{copy.extracting}</p>}
         {draft && (
-          <div>
+          <div className="profile-review">
             <p role="status">
               {copy.review}
               {draft.incomplete && <> {copy.incomplete}</>}
@@ -551,7 +555,7 @@ export function CareerProfileForm({
               </div>
             </details>
             <div>
-              <button className="button primary">
+              <button type="submit" className="button primary">
                 {busy === "save" ? t.workspaceSaving : copy.save}
               </button>
             </div>

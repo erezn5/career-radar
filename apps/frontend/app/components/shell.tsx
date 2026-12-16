@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { loadAccount } from "../../lib/account";
 import { dataMode } from "../../lib/data";
 import { workspaceEnabled } from "../../lib/workspace";
+import { pipelineCopy } from "../../lib/pipeline";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
 
@@ -21,6 +22,7 @@ export async function Shell({
     | "sign-in"
     | "saved"
     | "applications"
+    | "pipeline"
     | "preferences"
     | "career-profile"
     | "recommended";
@@ -32,13 +34,7 @@ export async function Shell({
   const suffix = section === "dashboard" ? "" : `/${section}`;
   const admin = section === "admin";
   const account = await loadAccount();
-  const personal = [
-    "saved",
-    "applications",
-    "preferences",
-    "career-profile",
-    "recommended",
-  ].includes(section);
+  const pipeline = ["pipeline", "saved", "applications"].includes(section);
   return (
     <div className={admin ? "workspace admin-workspace" : "workspace"}>
       <a className="skip" href="#content">
@@ -69,12 +65,12 @@ export async function Shell({
                 </Link>
               </>
             )}
-            {account.user && workspaceEnabled() ? (
+            {!admin && account.user && workspaceEnabled() ? (
               <Link
-                href={`/${locale}/saved`}
-                aria-current={personal ? "page" : undefined}
+                href={`/${locale}/pipeline`}
+                aria-current={pipeline ? "page" : undefined}
               >
-                {t.workspace}
+                {pipelineCopy(locale).title}
               </Link>
             ) : null}
             {account.enabled ? (
@@ -111,9 +107,11 @@ export async function Shell({
       </main>
       <footer className="footer">
         <bdi>CareerRadar</bdi>
-        <Link href={`/${locale}/${admin ? "jobs" : "admin"}`}>
-          {admin ? t.jobs : t.admin}
-        </Link>
+        {(admin || account.user?.role === "administrator") && (
+          <Link href={`/${locale}/${admin ? "jobs" : "admin"}`}>
+            {admin ? t.jobs : t.admin}
+          </Link>
+        )}
       </footer>
     </div>
   );

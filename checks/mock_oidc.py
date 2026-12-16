@@ -1,23 +1,40 @@
 """Test-only Google stand-in. Every provider HTTP request stays in memory."""
 
+import asyncio
 import base64
 import hashlib
 import os
+from datetime import UTC, datetime, timedelta
 from html import escape
 from time import time
 from urllib.parse import parse_qs, urlencode, urlsplit
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 import uvicorn
 from careerradar.api import create_app
 from careerradar.auth import ISSUER
 from careerradar.config import Settings
+from careerradar.db import create_engine, create_sessions
+from careerradar.domain import Completeness, EventType, RunStatus, Trigger
 from careerradar.intelligence.fixtures import local_fixture_settings
+from careerradar.models import (
+    CandidateProfile,
+    CareerSource,
+    CollectionRun,
+    IntelligenceDocument,
+    Job,
+    JobEvent,
+    SavedJob,
+    TrackedApplication,
+    User,
+)
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 from pydantic import SecretStr
+from sqlalchemy import select
 
 CLIENT_ID = "fixture-client"
 ISSUER_CERTS = "https://www.googleapis.com/oauth2/v3/certs"
@@ -92,6 +109,120 @@ def mock_callback(authorization: str, subject: str, case: str = "success") -> st
     return redirect_uri + "?" + urlencode({"state": query["state"][0], "code": code})
 
 
+async def seed_operations(settings: Settings) -> None:
+    """Populate the disposable browser demo with persisted, synthetic operational history."""
+    engine = create_engine(settings)
+    sessions = create_sessions(engine)
+    now = datetime.now(UTC)
+    cases = (
+        (RunStatus.SUCCEEDED, Completeness.COMPLETE),
+        (RunStatus.FAILED, Completeness.FAILED),
+        (RunStatus.ANOMALOUS, Completeness.COMPLETE),
+    )
+    try:
+        async with sessions.begin() as session:
+            if os.environ.get("CAREERRADAR_SEED_REVIEW_CANDIDATE") == "true":
+                owner = await session.scalar(
+                    select(User.id).where(
+                        User.issuer == ISSUER, User.subject == "fixture-candidate"
+                    )
+                )
+                if owner is None:
+                    user = User(
+                        issuer=ISSUER, subject="fixture-candidate", display_name="Demo Candidate"
+                    )
+                    session.add(user)
+                    await session.flush()
+                    jobs = list(
+                        await session.scalars(
+                            select(IntelligenceDocument.representative_job_id)
+                            .where(IntelligenceDocument.has_open_members)
+                            .order_by(
+                                IntelligenceDocument.discovered_at.desc(),
+                                IntelligenceDocument.canonical_id,
+                            )
+                            .limit(6)
+                        )
+                    )
+                    session.add_all(
+                        [
+                            SavedJob(user_id=user.id, posting_id=posting_id)
+                            for posting_id in jobs[:2]
+                        ]
+                    )
+                    for posting_id, stage in zip(
+                        jobs[2:], ("applied", "interview", "offer", "withdrawn"), strict=False
+                    ):
+                        session.add(
+                            TrackedApplication(
+                                user_id=user.id,
+                                posting_id=posting_id,
+                                status=stage,
+                                applied_on=now.date(),
+                                notes="Synthetic review fixture",
+                            )
+                        )
+                    session.add(
+                        CandidateProfile(
+                            user_id=user.id,
+                            revision=uuid4(),
+                            data={
+                                "roles": [
+                                    {
+                                        "title": "Senior Data Engineer",
+                                        "start": "2017",
+                                        "end": "present",
+                                    }
+                                ],
+                                "skills": ["Python", "SQL"],
+                                "labels": {"seniority": "senior"},
+                            },
+                        )
+                    )
+            sources = await session.scalars(
+                select(CareerSource)
+                .where(CareerSource.synthetic.is_(True))
+                .order_by(CareerSource.provider, CareerSource.board_key)
+            )
+            for index, (source, (status, completeness)) in enumerate(
+                zip(sources, cases, strict=False)
+            ):
+                run_id = uuid5(NAMESPACE_URL, f"careerradar:phase36-demo:{source.id}:{status}")
+                if await session.get(CollectionRun, run_id):
+                    continue
+                started = now - timedelta(minutes=12 - 3 * index)
+                session.add(
+                    CollectionRun(
+                        id=run_id,
+                        source_id=source.id,
+                        trigger=Trigger.MANUAL,
+                        status=status,
+                        completeness=completeness,
+                        started_at=started,
+                        expires_at=started + timedelta(minutes=5),
+                        finished_at=started + timedelta(seconds=9),
+                        anomaly=status == RunStatus.ANOMALOUS,
+                        diagnostics=[],
+                    )
+                )
+                if status == RunStatus.SUCCEEDED:
+                    await session.flush()
+                    job_ids = await session.scalars(
+                        select(Job.id).where(Job.source_id == source.id).order_by(Job.id).limit(2)
+                    )
+                    for job_id in job_ids:
+                        session.add(
+                            JobEvent(
+                                run_id=run_id,
+                                job_id=job_id,
+                                event_type=EventType.DISCOVERED,
+                                occurred_at=started,
+                            )
+                        )
+    finally:
+        await engine.dispose()
+
+
 def main() -> None:
     port = int(os.environ.get("CAREERRADAR_TEST_API_PORT", "8181"))
     settings = Settings().model_copy(
@@ -104,6 +235,7 @@ def main() -> None:
         }
     )
     local_fixture_settings(settings)
+    asyncio.run(seed_operations(settings))
     app = create_app(
         Settings.model_validate(settings.model_dump()),
         oidc_transport=token_transport(),
@@ -123,6 +255,9 @@ def main() -> None:
         match_mobile = mock_callback(str(request.url), "fixture-matching-mobile")
         recommend_desktop = mock_callback(str(request.url), "fixture-recommendations-desktop")
         recommend_mobile = mock_callback(str(request.url), "fixture-recommendations-mobile")
+        pipeline_desktop = mock_callback(str(request.url), "fixture-pipeline-desktop")
+        pipeline_mobile = mock_callback(str(request.url), "fixture-pipeline-mobile")
+        pipeline_observer = mock_callback(str(request.url), "fixture-pipeline-observer")
         denied = (
             expected
             + "?"
@@ -138,6 +273,9 @@ def main() -> None:
             f'<p><a href="{escape(match_mobile)}">Fixture matching mobile</a></p>'
             f'<p><a href="{escape(recommend_desktop)}">Fixture recommendations desktop</a></p>'
             f'<p><a href="{escape(recommend_mobile)}">Fixture recommendations mobile</a></p>'
+            f'<p><a href="{escape(pipeline_desktop)}">Fixture pipeline desktop</a></p>'
+            f'<p><a href="{escape(pipeline_mobile)}">Fixture pipeline mobile</a></p>'
+            f'<p><a href="{escape(pipeline_observer)}">Fixture pipeline observer</a></p>'
             f'<p><a href="{escape(denied)}">Deny sign-in</a></p></html>',
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )

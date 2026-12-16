@@ -1,13 +1,14 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 from careerradar.admin import diagnostic_codes
 from careerradar.api import create_app
 from careerradar.auth import ISSUER, digest
 from careerradar.config import Settings
-from careerradar.domain import Completeness, RunStatus, Trigger
+from careerradar.domain import Completeness, EventType, RunStatus, Trigger
 from careerradar.intelligence.fixtures import load_fixture, read_fixture
-from careerradar.models import CareerSource, CollectionRun, User, UserSession
+from careerradar.models import CareerSource, CollectionRun, Job, JobEvent, User, UserSession
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -17,6 +18,7 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
     settings, sessions = postgres
     now = datetime.now(UTC)
     token = "a" * 43
+    complete_id, historical_id = uuid4(), uuid4()
     async with sessions.begin() as session:
         user = User(issuer=ISSUER, subject="fixture-admin")
         session.add(user)
@@ -32,6 +34,7 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
         session.add_all(
             [
                 CollectionRun(
+                    id=complete_id,
                     source_id=source.id,
                     trigger=Trigger.MANUAL,
                     status=RunStatus.SUCCEEDED,
@@ -54,6 +57,7 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
                     diagnostics=["private_permission_reference_sentinel"],
                 ),
                 CollectionRun(
+                    id=historical_id,
                     source_id=source.id,
                     trigger=Trigger.MANUAL,
                     status=RunStatus.SUCCEEDED,
@@ -64,6 +68,24 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
                     observed_count=4,
                     diagnostics=[],
                 ),
+            ]
+        )
+        await session.flush()
+        job = await session.scalar(select(Job.id).where(Job.source_id == source.id).limit(1))
+        assert job is not None
+        session.add_all(
+            [
+                JobEvent(
+                    job_id=job,
+                    run_id=run_id,
+                    event_type=kind,
+                    occurred_at=when,
+                )
+                for run_id, kind, when in [
+                    (complete_id, EventType.DISCOVERED, now - timedelta(minutes=2)),
+                    (complete_id, EventType.CLOSED, now - timedelta(minutes=2)),
+                    (historical_id, EventType.DISCOVERED, now - timedelta(days=8)),
+                ]
             ]
         )
 
@@ -91,6 +113,8 @@ async def test_admin_is_local_synthetic_read_only_and_reports_exact_metrics(post
         assert overview["unsuccessful_attempts"] == 1
         assert overview["success_rate"] == 0.5
         assert overview["failure_rate"] == 0.5
+        assert overview["window_discoveries"] == 1
+        assert overview["window_closures"] == 1
         assert datetime.fromisoformat(overview["last_complete_collection_at"]) == now - timedelta(
             minutes=2
         )

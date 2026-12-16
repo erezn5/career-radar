@@ -39,6 +39,7 @@ Destination = Literal[
     "preferences",
     "career-profile",
     "recommended",
+    "pipeline",
 ]
 
 

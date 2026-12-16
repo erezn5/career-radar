@@ -145,6 +145,7 @@ test("filters, cursor pagination and job detail navigation", async ({
   await page.getByRole("link", { name: "Next page" }).click();
   await expect(page.getByRole("link", { name: "מהנדסת נתונים" })).toBeVisible();
   await page.getByRole("link", { name: "First page" }).click();
+  if (isMobile) await page.locator(".explorer-filters summary").click();
   await page.getByLabel("Category", { exact: true }).selectOption("data");
   await page.getByLabel("Company", { exact: true }).selectOption("carmel-labs");
   await page.getByLabel("Sort by").selectOption("newest");
@@ -174,6 +175,7 @@ test("filters, cursor pagination and job detail navigation", async ({
 
 test("Hebrew RTL workspace and mixed-language content in dark mode", async ({
   page,
+  isMobile,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/en/jobs?q=" + encodeURIComponent("מהנדסת נתונים"));
@@ -191,6 +193,13 @@ test("Hebrew RTL workspace and mixed-language content in dark mode", async ({
     .locator(".main-nav")
     .getByRole("link", { name: "חיפוש משרות" })
     .click();
+  await expect(page).toHaveURL(/\/he\/jobs$/);
+  await expect(page.locator(".explorer-filters summary")).toBeVisible();
+  if (isMobile) {
+    await expect(page.getByLabel("תחום עיסוק")).toBeHidden();
+    await capture(page, "he-search-collapsed-dark");
+    await page.locator(".explorer-filters summary").click();
+  }
   await expect(page.getByLabel("תחום עיסוק")).toBeVisible();
   await capture(page, "he-search-dark");
 });
@@ -274,6 +283,7 @@ test("@stack local admin reports only persisted synthetic operations", async ({
     await (await request.get(`${adminApi}/health`)).json(),
   );
   expect(overviewData.registered_companies).toBeGreaterThan(0);
+  expect(overviewData.window_discoveries).toBeGreaterThan(0);
   expect(companyPage.items[0].authorization_status).toBe("reference_recorded");
   expect(sources.items.every(({ synthetic }) => synthetic)).toBe(true);
   expect(leverSources.items.length).toBeGreaterThan(0);
@@ -293,7 +303,16 @@ test("@stack local admin reports only persisted synthetic operations", async ({
   await expect(
     page.getByRole("heading", { name: "Operations workspace" }),
   ).toBeVisible();
-  await expect(page.getByText("fixture-cedar", { exact: true })).toBeVisible();
+  const companyRegion = page.getByRole("region", { name: "Company registry" });
+  await expect(
+    companyRegion.getByText("fixture-cedar", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "System readiness" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Recent source issues" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Data quality" }),
   ).toBeVisible();
@@ -301,7 +320,9 @@ test("@stack local admin reports only persisted synthetic operations", async ({
   await capture(page, "admin-en-desktop");
   await page.locator("#company-filter").fill("fixture-cedar");
   await page.locator("#companies form button").click();
-  await expect(page.getByText("fixture-cedar", { exact: true })).toBeVisible();
+  await expect(
+    companyRegion.getByText("fixture-cedar", { exact: true }),
+  ).toBeVisible();
   await page.locator("#source-provider-filter").selectOption("lever");
   await page.locator("#sources form button").click();
   const sourceRegion = page.getByRole("region", { name: "ATS sources" });
@@ -500,7 +521,8 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
     detail.getByRole("button", { name: "Remove saved job" }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "My workspace" }).click();
+  await page.getByRole("link", { name: "My Career Pipeline" }).click();
+  await page.getByRole("link", { name: "Saved jobs", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Saved jobs", level: 1 }),
   ).toBeVisible();
@@ -836,4 +858,194 @@ test("@stack recommends current profile matches with localized evidence and exis
   await expect(opportunity).toContainText("75/100");
   await accessible(page);
   await capture(page, "recommendations-he");
+});
+
+test("@stack career pipeline moves and persists owner-scoped applications", async ({
+  page,
+  isMobile,
+}, info) => {
+  const workspace = api.replace("/intelligence", "/workspace");
+  const safeHeaders = { Origin: backend };
+  const listings = resultPage.parse(
+    await (await page.request.get(`${api}/jobs?limit=7`)).json(),
+  );
+  const [first, second, third, fourth, fifth] = listings.items;
+  expect(fifth).toBeDefined();
+
+  await page.goto(`${backend}/en/pipeline`);
+  await expect(page).toHaveURL(/sign-in\?destination=pipeline/);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, `Fixture pipeline ${info.project.name}`);
+  await expect(
+    page.getByRole("heading", { name: "My Career Pipeline", level: 1 }),
+  ).toBeVisible();
+  const initial = await page.request.get(`${workspace}/applications`);
+  expect((await initial.json()).items).toEqual([]);
+  for (const job of [first, second]) {
+    const saved = await page.request.put(
+      `${workspace}/saved/${job.posting_id}`,
+      { headers: safeHeaders },
+    );
+    expect(saved.ok()).toBeTruthy();
+  }
+  for (const [job, status] of [
+    [third, "interview"],
+    [fourth, "offer"],
+    [fifth, "withdrawn"],
+  ] as const) {
+    const created = await page.request.post(
+      `${workspace}/applications/${job.posting_id}`,
+      {
+        headers: safeHeaders,
+        data: {
+          status,
+          applied_on: "2026-12-11",
+          notes: "Synthetic pipeline note",
+        },
+      },
+    );
+    expect(created.status()).toBe(201);
+  }
+
+  const card = page.locator(`[data-posting="${first.posting_id}"]`);
+  const lane = (name: string) =>
+    page.getByRole("region", { name, exact: true });
+  await page.reload();
+  await expect(lane("Saved")).toContainText(first.title);
+  if (isMobile) {
+    await card.getByText("Move", { exact: true }).tap();
+    await card.getByRole("button", { name: "Move to stage" }).tap();
+  } else {
+    await card.locator(".pipeline-grip").dragTo(lane("Applied"));
+  }
+  const confirm = page.getByRole("dialog", {
+    name: "Record a submitted application",
+  });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByText(/already submitted/)).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(lane("Saved")).toContainText(first.title);
+  expect(
+    (await (await page.request.get(`${workspace}/applications`)).json()).items,
+  ).toHaveLength(3);
+  if (
+    !(await card.getByRole("button", { name: "Move to stage" }).isVisible())
+  ) {
+    await card.getByText("Move", { exact: true }).focus();
+    await page.keyboard.press("Enter");
+  }
+  await card.getByRole("button", { name: "Move to stage" }).click();
+  await confirm.getByLabel("Application date").fill("2026-12-12");
+  await confirm.getByRole("button", { name: "Confirm and track" }).click();
+  await expect(page.getByRole("status")).toContainText("Pipeline updated.");
+  await expect(page.getByRole("status")).toBeFocused();
+  await expect(lane("Applied")).toContainText(first.title);
+  await expect(lane("Saved")).not.toContainText(first.title);
+  await expect(lane("Saved")).toContainText(second.title);
+  const duplicate = await page.request.post(
+    `${workspace}/applications/${first.posting_id}`,
+    {
+      headers: safeHeaders,
+      data: { applied_on: "2026-12-12", status: "applied", notes: "" },
+    },
+  );
+  expect(duplicate.status()).toBe(409);
+
+  await accessible(page);
+  await capture(page, "pipeline-board-en");
+  await page.getByRole("link", { name: "List", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "List", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(card).toContainText("Applied");
+  await expect(card).toContainText("Dec 12, 2026");
+  await capture(page, "pipeline-list-en");
+  await page.getByRole("link", { name: "Board", exact: true }).click();
+  await expect(lane("Applied")).toContainText(first.title);
+
+  const conflicting = await page.request.patch(
+    `${workspace}/applications/${first.posting_id}`,
+    {
+      headers: safeHeaders,
+      data: { previous_status: "applied", status: "offer" },
+    },
+  );
+  expect(conflicting.status()).toBe(204);
+  await card.getByText("Move", { exact: true }).click();
+  await card.getByLabel("New stage").selectOption("interview");
+  await card.getByRole("button", { name: "Move to stage" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "changed in another tab",
+  );
+  await expect(lane("Applied")).toContainText(first.title);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(lane("Offer")).toContainText(first.title);
+
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.getByRole("link", { name: "עברית" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(lane("הצעה")).toContainText(first.title);
+  if (isMobile) {
+    await card.getByText("העברה", { exact: true }).tap();
+    await card.getByLabel("שלב חדש").selectOption("interview");
+    await card.getByRole("button", { name: "העברה לשלב" }).tap();
+  } else {
+    await card.locator(".pipeline-grip").dragTo(lane("ראיון"));
+  }
+  await expect(lane("ראיון")).toContainText(first.title);
+  await page.reload();
+  await expect(lane("ראיון")).toContainText(first.title);
+  await expect(lane("נסגרו")).toContainText("נמשכה");
+  await accessible(page);
+  await capture(page, "pipeline-board-he-dark");
+  await page.getByRole("link", { name: "רשימה", exact: true }).click();
+  await expect(card).toContainText("ראיון");
+  await capture(page, "pipeline-list-he-dark");
+  await page.goto(`${backend}/en/pipeline?view=list`);
+  await page
+    .getByRole("searchbox", { name: "Find a role, company, or location" })
+    .fill(first.title);
+  await page
+    .getByRole("combobox", { name: "Stage", exact: true })
+    .selectOption("interview");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.locator(".pipeline-card")).toHaveCount(1);
+  await expect(card).toContainText(first.title);
+  await card.getByText("Move", { exact: true }).click();
+  await card.getByLabel("New stage").selectOption("closed");
+  await card.getByRole("button", { name: "Move to stage" }).click();
+  const close = page.getByRole("dialog", { name: "Close application" });
+  await expect(close).toBeVisible();
+  await close.getByLabel("Outcome").selectOption("rejected");
+  await close.getByRole("button", { name: "Close application" }).click();
+  await expect(page.getByRole("status")).toContainText("Pipeline updated.");
+  await expect(card).toHaveCount(0);
+  await page.goto(`${backend}/en/pipeline?view=list&stage=closed`);
+  await expect(card).toContainText("Rejected");
+  await expect(card).toContainText("Dec 12, 2026");
+  await page.goto(`${backend}/he`);
+  await expect(
+    page.getByRole("heading", { name: "ההתקדמות שלכם" }),
+  ).toBeVisible();
+  await accessible(page);
+  await capture(page, "dashboard-signed-in-he-dark");
+  await page.context().clearCookies();
+  await page.goto(`${backend}/en/pipeline`);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(page, "Fixture pipeline observer");
+  await expect(
+    page.getByRole("heading", { name: "My Career Pipeline", level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator(".pipeline-card")).toHaveCount(0);
+  expect(
+    (
+      await page.request.patch(
+        `${workspace}/applications/${first.posting_id}`,
+        {
+          headers: safeHeaders,
+          data: { previous_status: "rejected", status: "offer" },
+        },
+      )
+    ).status(),
+  ).toBe(404);
 });

@@ -7,7 +7,11 @@ import {
   PreviewError,
 } from "../../../lib/data";
 import type { Locale } from "../../../lib/search";
-import { providers } from "../../../lib/contracts";
+import {
+  providers,
+  type AdminHealth,
+  type AdminOverview,
+} from "../../../lib/contracts";
 import { headers } from "next/headers";
 import Link from "next/link";
 
@@ -96,6 +100,183 @@ function Pager({
   );
 }
 
+const operationsCopy = {
+  en: {
+    readiness: "System readiness",
+    attention: "Needs attention",
+    allClear: "No stale enabled sources or unreviewed anomalies.",
+    activity: "Job activity · last 7 days",
+    latestSources: "Recent source issues",
+    noSourceIssues:
+      "No failed, partial, or anomalous outcomes among the latest source attempts shown.",
+    discoveries: "Discoveries",
+    closures: "Closures",
+    detail: "Metric details",
+    outcomes: {
+      failed: "Failed",
+      partial: "Partial snapshot",
+      anomalous: "Anomaly",
+    },
+  },
+  he: {
+    readiness: "כשירות המערכת",
+    attention: "דורש תשומת לב",
+    allClear: "אין מקורות פעילים שלא עודכנו או חריגות שממתינות לבדיקה.",
+    activity: "פעילות משרות · 7 ימים אחרונים",
+    latestSources: "בעיות אחרונות במקורות",
+    noSourceIssues:
+      "בין ניסיונות האיסוף האחרונים המוצגים לא נמצאו כשל, איסוף חלקי או חריגה.",
+    discoveries: "משרות שהתגלו",
+    closures: "משרות שנסגרו",
+    detail: "הגדרות מדדים",
+    outcomes: { failed: "נכשל", partial: "איסוף חלקי", anomalous: "חריגה" },
+  },
+};
+
+function OperationsBrief({
+  locale,
+  overview,
+  health,
+}: {
+  locale: Locale;
+  overview: AdminOverview;
+  health: AdminHealth;
+}) {
+  const copy = operationsCopy[locale];
+  const t = strings(locale);
+  const latest = new Map<string, AdminOverview["recent_runs"][number]>();
+  for (const run of overview.recent_runs) {
+    if (!latest.has(run.source_id) && run.status !== "running")
+      latest.set(run.source_id, run);
+  }
+  const issues = [...latest.values()].filter(
+    ({ status }) =>
+      status === "failed" || status === "partial" || status === "anomalous",
+  );
+  const attention =
+    health.stale_enabled_sources + overview.outstanding_anomalies;
+  return (
+    <div className="ops-brief">
+      <section className="card ops-card">
+        <div className="section-title">
+          <h2>{copy.readiness}</h2>
+          <a href="#health">{t.adminHealth}</a>
+        </div>
+        <ul className="ops-checks">
+          <li className="tag" data-stage="offer">
+            {t.apiHealth} · {t.available}
+          </li>
+          <li className="tag" data-stage="offer">
+            {t.databaseHealth} · {t.ready}
+          </li>
+        </ul>
+        <dl>
+          <div>
+            <dt>{t.enabledSources}</dt>
+            <dd>{integer(locale, health.enabled_sources)}</dd>
+          </div>
+          <div>
+            <dt>{t.freshness}</dt>
+            <dd>{date(locale, health.last_complete_collection_at)}</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="card ops-card">
+        <div className="section-title">
+          <h2>{copy.attention}</h2>
+          <span className="tag" data-stage={attention ? "interview" : "offer"}>
+            {integer(locale, attention)}
+          </span>
+        </div>
+        {attention > 0 ? (
+          <ul className="ops-links">
+            {health.stale_enabled_sources > 0 && (
+              <li>
+                <a href={`/${locale}/admin?enabled=true#sources`}>
+                  {t.staleSources}
+                </a>
+                <bdi>{integer(locale, health.stale_enabled_sources)}</bdi>
+              </li>
+            )}
+            {overview.outstanding_anomalies > 0 && (
+              <li>
+                <a href="#anomalies">{t.anomaliesCount}</a>
+                <bdi>{integer(locale, overview.outstanding_anomalies)}</bdi>
+              </li>
+            )}
+          </ul>
+        ) : (
+          <p className="muted">{copy.allClear}</p>
+        )}
+        <a href="#quality">{t.adminQuality}</a>
+      </section>
+      <section className="card ops-card">
+        <div className="section-title">
+          <h2>{copy.activity}</h2>
+          <a href="#runs">{t.adminRuns}</a>
+        </div>
+        <dl>
+          <div>
+            <dt>{copy.discoveries}</dt>
+            <dd>
+              {overview.window_discoveries === undefined
+                ? "—"
+                : integer(locale, overview.window_discoveries)}
+            </dd>
+          </div>
+          <div>
+            <dt>{copy.closures}</dt>
+            <dd>
+              {overview.window_closures === undefined
+                ? "—"
+                : integer(locale, overview.window_closures)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t.sevenDaySuccess}</dt>
+            <dd>{rate(locale, overview.success_rate)}</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="card ops-card ops-source-issues">
+        <div className="section-title">
+          <h2>{copy.latestSources}</h2>
+          <a href="#sources">{t.adminSources}</a>
+        </div>
+        {issues.length > 0 ? (
+          <ul className="ops-links">
+            {issues.map((run) => {
+              const params = new URLSearchParams({
+                company: run.company_slug,
+                provider: run.provider,
+                status: run.status,
+              });
+              const outcome = run.status as keyof typeof copy.outcomes;
+              return (
+                <li key={run.id}>
+                  <Link href={`/${locale}/admin?${params}#runs`}>
+                    <bdi>
+                      {run.company_slug} · {run.provider}
+                    </bdi>
+                  </Link>
+                  <span
+                    className="tag"
+                    data-stage={outcome === "failed" ? "closed" : "interview"}
+                  >
+                    {copy.outcomes[outcome]}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">{copy.noSourceIssues}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 async function AdminContent({
   locale,
   offset,
@@ -178,6 +359,8 @@ async function AdminContent({
         ))}
       </nav>
 
+      <OperationsBrief locale={locale} overview={overview} health={health} />
+
       <section
         id="overview"
         className="admin-section"
@@ -189,29 +372,20 @@ async function AdminContent({
             {t.attempts}: {integer(locale, overview.attempts)}
           </span>
         </div>
-        <dl className="metric-grid admin-metrics">
-          {metrics.map(([label, value]) => (
-            <div className="card metric" key={label}>
-              <dt>{label}</dt>
-              <dd>
-                {typeof value === "number" ? integer(locale, value) : value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="dataset-note">
-          {t.sevenDaySuccess}: {integer(locale, overview.successful_attempts)} /{" "}
-          {integer(locale, overview.attempts)}. {t.sevenDayFailure}:{" "}
-          {integer(locale, overview.unsuccessful_attempts)} /{" "}
-          {integer(locale, overview.attempts)}. The denominator is terminal
-          collection attempts in the previous seven days, excluding superseded
-          and abandoned runs.
-        </p>
-        <p className="dataset-note">{t.adminMetricDefinitions}</p>
-        <p>
-          {t.freshness}:{" "}
-          <time>{date(locale, overview.last_complete_collection_at)}</time>
-        </p>
+        <details className="card ops-metric-details">
+          <summary>{operationsCopy[locale].detail}</summary>
+          <dl className="ops-detail-values">
+            {metrics.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {typeof value === "number" ? integer(locale, value) : value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="muted">{t.adminMetricDefinitions}</p>
+        </details>
       </section>
 
       <section
@@ -708,9 +882,7 @@ export default async function Page({
   return (
     <Shell locale={locale} section="admin">
       <header className="page-heading">
-        <p className="eyebrow">{t.admin}</p>
         <h1>{t.adminTitle}</h1>
-        <p>{t.adminIntro}</p>
       </header>
       <AdminContent
         locale={locale}

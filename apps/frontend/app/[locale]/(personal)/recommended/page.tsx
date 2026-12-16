@@ -26,6 +26,9 @@ const english = {
   details: "Why this matches",
   score: "Compatibility",
   unknown: "Check this requirement",
+  direct: "Direct role experience",
+  transferable: "Transferable experience",
+  category: "Related professional area",
   profileNeeded:
     "Tell us about a role and the skills or experience you used to get recommendations.",
   noMatches:
@@ -42,6 +45,9 @@ const hebrew: typeof english = {
   details: "למה המשרה מתאימה",
   score: "התאמה",
   unknown: "דרישה שכדאי לבדוק",
+  direct: "ניסיון ישיר בתפקיד דומה",
+  transferable: "ניסיון רלוונטי מתפקיד אחר",
+  category: "תחום מקצועי קשור",
   profileNeeded:
     "כדי לקבל המלצות, הוסיפו לפרופיל תפקיד ואת הכישורים או הניסיון שרכשתם בו.",
   noMatches:
@@ -87,6 +93,10 @@ async function RecommendedJobs({
   const copy = locale === "he" ? hebrew : english;
   const match = matchCopy(locale);
   const t = strings(locale);
+  const date = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
   const root = `/${locale}/recommended`;
   const list = (order: string, next?: string) =>
     `${root}?${new URLSearchParams({ sort: order, ...(next ? { cursor: next } : {}) })}`;
@@ -116,10 +126,9 @@ async function RecommendedJobs({
 
   return (
     <>
-      <nav className="pagination" aria-label={t.sort}>
+      <nav className="segmented recommendation-sort" aria-label={t.sort}>
         {(["best", "newest"] as const).map((value) => (
           <Link
-            className="button secondary"
             key={value}
             href={list(value)}
             prefetch={false}
@@ -149,37 +158,57 @@ async function RecommendedJobs({
       ) : (
         <ul className="workspace-list">
           {page.items.map((item) => {
-            const date = new Intl.DateTimeFormat(locale, {
-              dateStyle: "medium",
-              timeZone: "UTC",
-            });
             const summary =
               item.strengths.find((evidence) => evidence.kind === "skill") ??
               item.strengths[0];
+            const role = item.strengths.find(
+              (evidence) => evidence.kind === "role",
+            );
+            const roleLabel =
+              role?.value === "related_role"
+                ? copy.transferable
+                : role?.references.includes("profile.labels.categories")
+                  ? copy.category
+                  : role?.references.some((reference) =>
+                        reference.startsWith("profile.roles."),
+                      )
+                    ? copy.direct
+                    : undefined;
             return (
-              <li key={item.canonical_id} className="card workspace-card">
-                <h2>
-                  <Link
-                    href={jobsLink(locale, {}, item.posting_id) + "#details"}
-                  >
-                    <bdi>{item.title}</bdi>
-                  </Link>
-                </h2>
-                <p className="muted">
-                  <bdi>{item.company}</bdi>
-                  {" · "}
-                  <bdi>{item.locations.join(" · ")}</bdi>
-                </p>
-                <p>
-                  <strong>
+              <li
+                key={item.canonical_id}
+                className="card workspace-card recommendation-card"
+              >
+                <header className="recommendation-heading">
+                  <div>
+                    <h2>
+                      <Link
+                        href={
+                          jobsLink(locale, {}, item.posting_id) + "#details"
+                        }
+                      >
+                        <bdi>{item.title}</bdi>
+                      </Link>
+                    </h2>
+                    <p className="muted">
+                      <bdi>{item.company}</bdi>
+                      {" · "}
+                      <bdi>{item.locations.join(" · ")}</bdi>
+                    </p>
+                  </div>
+                  <strong className="tag recommendation-score">
                     {copy.score} <bdi>{item.score}/100</bdi>
                   </strong>
-                  {" · "}
+                </header>
+                <p className="muted">
                   {t.firstSeen}{" "}
                   <time dateTime={item.discovered_at}>
                     {date.format(new Date(item.discovered_at))}
                   </time>
                 </p>
+                {roleLabel && (
+                  <p className="recommendation-role">{roleLabel}</p>
+                )}
                 {summary && (
                   <p>
                     {match.strengths}
@@ -188,7 +217,7 @@ async function RecommendedJobs({
                   </p>
                 )}
                 {item.unknown_requirements[0] && (
-                  <p>
+                  <p className="recommendation-unknown">
                     {copy.unknown}
                     {" · "}
                     <EvidenceSummary
@@ -197,7 +226,7 @@ async function RecommendedJobs({
                     />
                   </p>
                 )}
-                <details>
+                <details className="recommendation-evidence">
                   <summary>{copy.details}</summary>
                   <EvidenceGroup
                     title={match.strengths}

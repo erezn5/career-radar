@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { z } from "zod";
 import {
   PersonalPage,
@@ -13,6 +14,7 @@ import {
 } from "../../../../lib/contracts";
 import { loadPosting } from "../../../../lib/data";
 import { strings } from "../../../../lib/i18n";
+import { pipelineCopy } from "../../../../lib/pipeline";
 import {
   displayDate,
   selectedPosting,
@@ -80,17 +82,24 @@ async function ApplicationList({
   offset,
   status,
   job,
+  edit,
 }: {
   locale: Locale;
   offset: number;
   status?: ApplicationStatus;
   job?: string;
+  edit?: string;
 }) {
   const t = strings(locale);
   try {
     const [list, posting] = await Promise.all([
-      loadApplications(offset, status),
-      job ? loadPosting(job) : null,
+      loadApplications(
+        edit ? 0 : offset,
+        edit ? undefined : status,
+        undefined,
+        edit,
+      ),
+      job && !edit ? loadPosting(job) : null,
     ]);
     return (
       <>
@@ -111,26 +120,32 @@ async function ApplicationList({
             )}
           </section>
         )}
-        <form
-          className="workspace-filters"
-          method="get"
-          action={`/${locale}/applications`}
-        >
-          <label className="field">
-            {t.applicationStatus}
-            <select name="status" defaultValue={status ?? ""}>
-              <option value="">{t.all}</option>
-              {applicationStatuses.map((value) => (
-                <option key={value} value={value}>
-                  {t.applicationLabels[value]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="button secondary">
-            {t.applyFilters}
-          </button>
-        </form>
+        {edit ? (
+          <Link href={`/${locale}/pipeline`}>
+            {pipelineCopy(locale).openPipeline}
+          </Link>
+        ) : (
+          <form
+            className="workspace-filters"
+            method="get"
+            action={`/${locale}/applications`}
+          >
+            <label className="field">
+              {t.applicationStatus}
+              <select name="status" defaultValue={status ?? ""}>
+                <option value="">{t.all}</option>
+                {applicationStatuses.map((value) => (
+                  <option key={value} value={value}>
+                    {t.applicationLabels[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="button secondary">
+              {t.applyFilters}
+            </button>
+          </form>
+        )}
         {list.items.length ? (
           <ul className="workspace-list">
             {list.items.map((item) => (
@@ -149,7 +164,7 @@ async function ApplicationList({
                     {item.notes}
                   </p>
                 )}
-                <details>
+                <details open={edit ? true : undefined}>
                   <summary>{t.applicationEdit}</summary>
                   <ApplicationForm
                     locale={locale}
@@ -178,7 +193,7 @@ async function ApplicationList({
     return (
       <WorkspaceFailure
         locale={locale}
-        href={`/${locale}/applications${job ? `?job=${job}` : ""}`}
+        href={`/${locale}/applications${edit ? `?edit=${edit}` : job ? `?job=${job}` : ""}`}
       />
     );
   }
@@ -190,6 +205,7 @@ export default async function Applications({
 }: LocaleParams & { searchParams: Promise<QueryInput> }) {
   const [locale, query] = await Promise.all([readLocale(params), searchParams]);
   const job = selectedPosting(query.job);
+  const edit = selectedPosting(query.edit);
   const status = z.enum(applicationStatuses).safeParse(query.status).data;
   return (
     <PersonalPage locale={locale} section="applications" job={job}>
@@ -198,6 +214,7 @@ export default async function Applications({
         job={job}
         offset={readOffset(query.offset)}
         status={status}
+        edit={edit}
       />
     </PersonalPage>
   );

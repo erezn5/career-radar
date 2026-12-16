@@ -1,6 +1,31 @@
 # CareerRadar
 
-CareerRadar collects public postings from approved Greenhouse, Lever, and Ashby career boards. It stores posting history in PostgreSQL and serves a read-only FastAPI API.
+CareerRadar supports importing postings from approved Greenhouse, Lever, and Ashby career boards. The local app lets candidates discover jobs, manage a career pipeline, and review synthetic recommendations.
+
+## Run the complete app locally
+
+Install Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 24, and Docker
+with Compose. Start Docker, then run this from the repository root on macOS,
+Linux, or WSL.
+
+```sh
+sh checks/local-preview.sh
+```
+
+Open [CareerRadar](http://127.0.0.1:3123/en) or go straight to
+[My Career Pipeline](http://127.0.0.1:3123/en/pipeline). Browse as a guest,
+or choose “Continue with Google” followed by **Fixture candidate** on the
+local mock identity screen. The fixture candidate has a populated pipeline
+and career profile. Choose **Fixture administrator** to inspect the read-only
+[operations dashboard](http://127.0.0.1:3123/en/admin).
+
+The launcher installs locked dependencies, builds Next.js, applies the
+PostgreSQL migrations, and loads synthetic fixtures. It binds to loopback
+and uses mocked identity-provider requests. Recommendations are explicitly
+enabled for this preview. Ctrl+C stops the services and removes the preview's
+disposable database. Use fixture data only. If the default ports are in use,
+set `CAREERRADAR_PREVIEW_PORT`, `CAREERRADAR_TEST_API_PORT`, or
+`POSTGRES_PORT` before running the launcher.
 
 ## Set up Python
 

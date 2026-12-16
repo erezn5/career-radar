@@ -6,6 +6,7 @@ import {
   matchingPreviewEnabled,
   workspaceEnabled,
 } from "../../../lib/workspace";
+import { ExplorerFilters } from "../../components/explorer-filters";
 import { JobMatchPreview } from "../../components/job-match-preview";
 import { JobActions } from "../../components/job-actions";
 import { Suspense } from "react";
@@ -131,50 +132,58 @@ function Filters({
           {t.search}
         </button>
       </div>
-      <div className="filter-heading">
-        <h2>{t.filters}</h2>
-        <Link href={jobsLink(locale)}>{t.clear}</Link>
-      </div>
-      <div className="filter-grid">
-        {groups.map(([name, label, options]) => (
+      <ExplorerFilters
+        label={t.filters}
+        selected={
+          groups.filter(([name]) => Boolean(query[name])).length +
+          Number(Boolean(query.discovered_from)) +
+          Number(Boolean(query.discovered_through))
+        }
+      >
+        <div className="filter-grid">
+          {groups.map(([name, label, options]) => (
+            <Select
+              key={name}
+              name={name}
+              label={label}
+              options={options}
+              value={query[name]}
+              any={t.all}
+            />
+          ))}
+          <label className="field">
+            <span>{t.from}</span>
+            <input
+              type="date"
+              name="discovered_from"
+              defaultValue={query.discovered_from}
+            />
+          </label>
+          <label className="field">
+            <span>{t.through}</span>
+            <input
+              type="date"
+              name="discovered_through"
+              defaultValue={query.discovered_through}
+            />
+          </label>
           <Select
-            key={name}
-            name={name}
-            label={label}
-            options={options}
-            value={query[name]}
-            any={t.all}
+            name="sort"
+            label={t.sort}
+            value={query.sort ?? "relevance"}
+            options={[
+              ["relevance", t.relevance],
+              ["newest", t.newest],
+            ]}
           />
-        ))}
-        <label className="field">
-          <span>{t.from}</span>
-          <input
-            type="date"
-            name="discovered_from"
-            defaultValue={query.discovered_from}
-          />
-        </label>
-        <label className="field">
-          <span>{t.through}</span>
-          <input
-            type="date"
-            name="discovered_through"
-            defaultValue={query.discovered_through}
-          />
-        </label>
-        <Select
-          name="sort"
-          label={t.sort}
-          value={query.sort ?? "relevance"}
-          options={[
-            ["relevance", t.relevance],
-            ["newest", t.newest],
-          ]}
-        />
-        <button type="submit" className="button secondary filter-apply">
-          {t.applyFilters}
-        </button>
-      </div>
+          <div className="filter-actions">
+            <button type="submit" className="button secondary">
+              {t.applyFilters}
+            </button>
+            <Link href={jobsLink(locale)}>{t.clear}</Link>
+          </div>
+        </div>
+      </ExplorerFilters>
     </form>
   );
 }

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
-from sqlalchemy import Select, delete, func, or_, select, update
+from sqlalchemy import Select, Text, case, cast, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from careerradar.models import (
 
 WORKSPACE_PATH = "/api/v1/workspace"
 ApplicationStatus = Literal["applied", "interview", "offer", "rejected", "withdrawn"]
+ApplicationFilter = ApplicationStatus | Literal["closed"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
@@ -36,6 +37,7 @@ class Vacancy(BaseModel):
     canonical_id: UUID | None = None
     title: str | None = None
     company: str | None = None
+    locations: list[str] = Field(default_factory=list)
     availability: Literal["available", "closed", "unavailable"] = "unavailable"
 
 
@@ -60,6 +62,13 @@ class ApplicationInput(BaseModel):
 
 class Application(Vacancy, ApplicationInput):
     pass
+
+
+class ApplicationStage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ApplicationStatus
+    previous_status: ApplicationStatus
 
 
 class Preferences(BaseModel):
@@ -98,7 +107,14 @@ async def vacancies(session: AsyncSession, ids: list[UUID]) -> dict[UUID, Vacanc
     if not ids:
         return {}
     rows = await session.execute(
-        select(Job.id, Job.title, Company.name, Job.status, IntelligenceDocument.canonical_id)
+        select(
+            Job.id,
+            Job.title,
+            Company.name,
+            Job.locations,
+            Job.status,
+            IntelligenceDocument.canonical_id,
+        )
         .join(CareerSource, CareerSource.id == Job.source_id)
         .join(Company, Company.id == CareerSource.company_id)
         .outerjoin(
@@ -116,6 +132,7 @@ async def vacancies(session: AsyncSession, ids: list[UUID]) -> dict[UUID, Vacanc
             posting_id=posting_id,
             title=title,
             company=company,
+            locations=locations,
             canonical_id=canonical,
             availability=(
                 "closed"
@@ -125,7 +142,7 @@ async def vacancies(session: AsyncSession, ids: list[UUID]) -> dict[UUID, Vacanc
                 else "unavailable"
             ),
         )
-        for posting_id, title, company, status, canonical in rows.tuples()
+        for posting_id, title, company, locations, status, canonical in rows.tuples()
     }
 
 
@@ -142,10 +159,69 @@ def saved_for_postings(posting_ids: list[UUID]) -> Select[tuple[UUID]]:
     )
 
 
+def vacancy_search(term: str) -> Select[tuple[UUID]]:
+    return (
+        select(Job.id)
+        .join(CareerSource, CareerSource.id == Job.source_id)
+        .join(Company, Company.id == CareerSource.company_id)
+        .where(
+            CareerSource.synthetic.is_(True),
+            or_(
+                Job.title.icontains(term, autoescape=True),
+                Company.name.icontains(term, autoescape=True),
+                cast(Job.locations, Text).icontains(term, autoescape=True),
+            ),
+        )
+    )
+
+
 async def list_saves(
-    session: AsyncSession, user_id: UUID, posting_ids: list[UUID], offset: int = 0
+    session: AsyncSession,
+    user_id: UUID,
+    posting_ids: list[UUID],
+    offset: int = 0,
+    *,
+    term: str = "",
+    exclude_tracked: bool = False,
 ) -> list[SavedVacancy]:
     query = select(SavedJob).where(SavedJob.user_id == user_id)
+    if term:
+        query = query.where(SavedJob.posting_id.in_(vacancy_search(term)))
+    if exclude_tracked:
+        tracked = select(TrackedApplication.posting_id).where(TrackedApplication.user_id == user_id)
+        tracked_canonicals = select(CanonicalMembership.canonical_id).where(
+            CanonicalMembership.ended_at.is_(None), CanonicalMembership.job_id.in_(tracked)
+        )
+        tracked_members = select(CanonicalMembership.job_id).where(
+            CanonicalMembership.ended_at.is_(None),
+            CanonicalMembership.canonical_id.in_(tracked_canonicals),
+        )
+        query = query.where(
+            SavedJob.posting_id.not_in(tracked), SavedJob.posting_id.not_in(tracked_members)
+        )
+        # Historical bookmarks can become aliases when the projection merges openings.
+        # Group the pipeline view alone so neither bookmark is deleted.
+        member = CanonicalMembership
+        ranked = (
+            query.with_only_columns(
+                SavedJob.posting_id,
+                func.row_number()
+                .over(
+                    partition_by=(
+                        member.canonical_id,
+                        case((member.canonical_id.is_(None), SavedJob.posting_id)),
+                    ),
+                    order_by=(SavedJob.saved_at.desc(), SavedJob.posting_id),
+                )
+                .label("position"),
+            )
+            .outerjoin(member, (member.job_id == SavedJob.posting_id) & member.ended_at.is_(None))
+            .subquery()
+        )
+        query = select(SavedJob).where(
+            SavedJob.user_id == user_id,
+            SavedJob.posting_id.in_(select(ranked.c.posting_id).where(ranked.c.position == 1)),
+        )
     if posting_ids:
         query = query.where(
             or_(
@@ -198,11 +274,23 @@ async def unsave(
 
 
 async def list_applications(
-    session: AsyncSession, user_id: UUID, status: ApplicationStatus | None, offset: int
+    session: AsyncSession,
+    user_id: UUID,
+    status: ApplicationFilter | None,
+    offset: int,
+    *,
+    term: str = "",
+    posting_id: UUID | None = None,
 ) -> list[Application]:
     query = select(TrackedApplication).where(TrackedApplication.user_id == user_id)
-    if status:
+    if posting_id is not None:
+        query = query.where(TrackedApplication.posting_id == posting_id)
+    if status == "closed":
+        query = query.where(TrackedApplication.status.in_(("rejected", "withdrawn")))
+    elif status:
         query = query.where(TrackedApplication.status == status)
+    if term:
+        query = query.where(TrackedApplication.posting_id.in_(vacancy_search(term)))
     records = (
         await session.scalars(
             query.order_by(TrackedApplication.applied_on.desc(), TrackedApplication.posting_id)
@@ -227,9 +315,21 @@ async def list_applications(
 async def add_application(
     session: AsyncSession, user_id: UUID, posting_id: UUID, values: ApplicationInput
 ) -> None:
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update())
+    await session.execute(select(func.pg_advisory_xact_lock_shared(PROJECTION_LOCK)))
     job = (await vacancies(session, [posting_id])).get(posting_id)
     if not job or job.canonical_id is None:
         raise HTTPException(404, "Vacancy unavailable")
+    duplicate = await session.scalar(
+        select(TrackedApplication.posting_id)
+        .where(
+            TrackedApplication.user_id == user_id,
+            TrackedApplication.posting_id.in_(saved_for_postings([posting_id])),
+        )
+        .limit(1)
+    )
+    if duplicate is not None:
+        raise HTTPException(409, "Application already tracked")
     created = await session.scalar(
         insert(TrackedApplication)
         .values(user_id=user_id, posting_id=posting_id, **values.model_dump())
@@ -252,6 +352,28 @@ async def edit_application(
     )
     if updated is None:
         raise HTTPException(404, "Application unavailable")
+    await session.commit()
+
+
+async def move_application(
+    session: AsyncSession, user_id: UUID, posting_id: UUID, values: ApplicationStage
+) -> None:
+    target = (
+        TrackedApplication.user_id == user_id,
+        TrackedApplication.posting_id == posting_id,
+    )
+    updated = await session.scalar(
+        update(TrackedApplication)
+        .where(*target, TrackedApplication.status == values.previous_status)
+        .values(status=values.status)
+        .returning(TrackedApplication.posting_id)
+    )
+    if updated is None:
+        current = await session.scalar(select(TrackedApplication.status).where(*target))
+        if current is None:
+            raise HTTPException(404, "Application unavailable")
+        if current != values.status:
+            raise HTTPException(409, "Application status changed")
     await session.commit()
 
 
