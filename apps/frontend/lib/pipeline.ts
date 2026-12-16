@@ -67,6 +67,7 @@ const en = {
   explorePrompt:
     "Save a promising job or record an application to start your pipeline.",
   guestPrompt: "Sign in to save opportunities and track applications.",
+  guestAction: "Sign in to track jobs",
   recommendationPrompt:
     "See how your confirmed skills and experience line up with open roles.",
   completeProfile: "Complete your career profile to get recommendations.",
@@ -123,6 +124,7 @@ const he: typeof en = {
   openPipeline: "למעקב הקריירה",
   explorePrompt: "שמרו משרה מעניינת או תעדו מועמדות כדי להתחיל לעקוב.",
   guestPrompt: "התחברו כדי לשמור משרות ולעקוב אחר מועמדויות.",
+  guestAction: "כניסה למעקב אחר משרות",
   recommendationPrompt:
     "בדקו איך הכישורים והניסיון שאישרתם מתאימים למשרות הפתוחות.",
   completeProfile: "השלימו את הפרופיל המקצועי כדי לקבל המלצות.",

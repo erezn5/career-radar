@@ -377,6 +377,9 @@ test("@stack guests browse and candidates sign in, view their account and sign o
   await expect(
     page.getByRole("link", { name: "כניסה", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "כניסה למעקב אחר משרות", exact: true }),
+  ).toHaveAttribute("href", "/he/sign-in?destination=pipeline");
   expect(await (await page.request.get(`${authApi}/session`)).json()).toEqual({
     enabled: true,
     user: null,

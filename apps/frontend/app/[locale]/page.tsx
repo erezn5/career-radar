@@ -34,7 +34,7 @@ async function PersonalProgress({ locale }: { locale: Locale }) {
           className="button secondary"
           href={`/${locale}/sign-in?destination=pipeline`}
         >
-          {t.signIn}
+          {copy.guestAction}
         </Link>
       </section>
     ) : null;

@@ -101,6 +101,11 @@ matching gates.
 - Playwright: 36 cases, including 20 with PostgreSQL, FastAPI, and Next.js.
 - Audits: 47 Python packages had no known vulnerabilities or adverse project statuses. npm reported no vulnerabilities. No dependencies or migrations were added.
 
+The first PR full-stack run passed both pipeline cases and exposed a duplicate
+Hebrew sign-in label after mobile sign-out. The dashboard now labels its
+pipeline entry separately from primary navigation, and the regression checks
+both destinations.
+
 Native dragging was verified on Chromium desktop. Touch users use the same
 status action through a native select. Performance with large personal
 workspaces and other browser engines remains unmeasured. Visual sign-off is
