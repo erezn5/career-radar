@@ -99,3 +99,11 @@ Pipeline Kanban board with board and list views, and provide accessible drag
 and drop with keyboard and mobile alternatives. It also plans simpler
 navigation, collapsible mobile filters, and actionable admin dashboards.
 Implementation is outside Phase 4.1.
+
+## Phase 4.1.1 — Matching quality calibration
+
+Version 2 improves the default-off comparison preview with evidence-based
+ranking ties and conservative related-role scoring. The fresh synthetic
+holdout met the aggregate quality gates. QA remains a weaker cohort.
+Phase 4.2 may proceed using synthetic data. See the
+[calibration report](docs/phase-4-1-1-matching-calibration.md).

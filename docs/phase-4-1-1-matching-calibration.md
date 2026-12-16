@@ -74,3 +74,74 @@ fresh holdout for one evaluation.
   lowered NDCG. Its benefit came after introducing corroborated related
   roles and evidence ties. Insufficient or ambiguous posting text still
   remains a constraint on what the engine can explain.
+
+## Fresh holdout
+
+Scoring policy and implementation were frozen at
+`de2b9b4d2fe02aabe693da5936dca77fbf601c6c` before opening the results.
+The holdout contains 504 comparisons across 21 profiles and 24 jobs. One
+incomplete profile has no relevant jobs and does not enter the precision
+or recall averages.
+
+| Algorithm | Precision@3 | Recall@3 | NDCG@3 |
+| --- | ---: | ---: | ---: |
+| Keyword | 0.5333 | 0.7167 | 0.7304 |
+| Version 1 | 0.6333 | 0.8167 | 0.8437 |
+| **Version 2** | **0.7333** | **0.9333** | **0.8821** |
+| Frozen floor | 0.5000 | 0.8000 | 0.8000 |
+
+Version 2 recovered six additional relevant placements over version 1
+(44 of 60 shortlist slots versus 38). Its 0.1517 NDCG advantage over
+keywords clears the 0.05 floor. It passed all 12 explanation checks,
+recognized all 10 labeled mandatory conflicts without scoring any, and
+gave zero of 457 weak or unrelated pairs a score of 80 or higher. Version
+2 also supplies partial role evidence in 35 holdout comparisons.
+
+The 95% profile bootstrap intervals are [0.6167, 0.8333] for precision,
+[0.8500, 1.0000] for recall, and [0.7596, 0.9729] for NDCG. The lower NDCG
+bound crosses the floor. The frozen gates use point estimates. Results by
+role and profile show where the averages hide differences. QA had 0.7222
+recall and 0.6824 NDCG across three profiles. Two candidates missed the
+same Hebrew software testing title. The model did not recognize its
+role family and had insufficient independent evidence to assign a score.
+A backend candidate also missed one relevant transfer into data
+engineering. The sparse profile had no scored jobs.
+
+The vacancies and judgments are synthetic, the author of the cases also
+assigned their grades, and the descriptions mostly use concise requirement
+formats. Role groups have one to five profiles. The intervals do not
+measure performance in the real candidate or vacancy population.
+[Per-role and per-profile results](phase-4-1-1-matching-results.md)
+
+Reproduce the comparison with
+`uv run --locked python -m checks.matching_calibration holdout`.
+Use `development --ablations` and `historical --ablations` in place of
+`holdout` for the root-cause experiments. The original Phase 4.1 command
+remains `uv run --locked python -m checks.evaluate_job_matching holdout`.
+
+## Integration review
+
+A separate review pass checked mandatory exclusion before ranking,
+bounded adjacent role evidence, direct-tenure isolation, comparators,
+stable asset references, and the API's existing owner, synthetic-source
+and default-off boundaries. The public preview response still exposes
+rounded scores and evidence. Internal precision and ordering inputs stay
+in the scoring module. The only interface change labels related-role
+evidence in the existing English and Hebrew preview. No critical or high
+findings remained in the reviewed scope.
+
+**Phase 4.2 engineering — GO** for the synthetic scope.
+**Phase 4.2 synthetic matching quality — GO** against the frozen aggregate
+gates. QA and sparse-profile coverage warrant further synthetic evaluation
+before broad candidate use.
+
+## Verification
+
+- Backend and disposable PostgreSQL suite: 165 passed, including six new
+  calibration regressions, owner isolation, and existing Alembic checks.
+  The existing Authlib HTTPX deprecation warning remains.
+- Frontend: 18 component and contract tests and 32 Playwright scenarios
+  passed, including 16 full-stack scenarios in English and Hebrew.
+- Ruff, strict mypy, TypeScript, ESLint, formatting and production build
+  checks passed. Python audit found no known vulnerabilities or adverse
+  statuses across 47 packages. npm reported zero vulnerabilities.
