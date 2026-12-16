@@ -236,6 +236,7 @@ async def test_job_match_is_private_and_recomputed_after_every_profile_revision(
         result = evaluated.json()
         assert result["posting_id"] == str(posting) and result["canonical_id"]
         assert result["score"] == 100 and result["state"] == "scored"
+        assert result["version"].startswith("2+")
         assert result == (await owner.get(path)).json()
         for requester in (other, admin):
             assert (await requester.get(path)).json()["state"] == "insufficient_evidence"
