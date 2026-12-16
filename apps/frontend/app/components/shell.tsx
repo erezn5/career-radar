@@ -22,7 +22,8 @@ export async function Shell({
     | "saved"
     | "applications"
     | "preferences"
-    | "career-profile";
+    | "career-profile"
+    | "recommended";
   alternate?: string;
   children: ReactNode;
 }) {
@@ -36,6 +37,7 @@ export async function Shell({
     "applications",
     "preferences",
     "career-profile",
+    "recommended",
   ].includes(section);
   return (
     <div className={admin ? "workspace admin-workspace" : "workspace"}>

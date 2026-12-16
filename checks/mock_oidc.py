@@ -121,6 +121,8 @@ def main() -> None:
         mobile = mock_callback(str(request.url), "fixture-workspace-mobile")
         match_desktop = mock_callback(str(request.url), "fixture-matching-desktop")
         match_mobile = mock_callback(str(request.url), "fixture-matching-mobile")
+        recommend_desktop = mock_callback(str(request.url), "fixture-recommendations-desktop")
+        recommend_mobile = mock_callback(str(request.url), "fixture-recommendations-mobile")
         denied = (
             expected
             + "?"
@@ -134,6 +136,8 @@ def main() -> None:
             f'<p><a href="{escape(mobile)}">Fixture workspace mobile</a></p>'
             f'<p><a href="{escape(match_desktop)}">Fixture matching desktop</a></p>'
             f'<p><a href="{escape(match_mobile)}">Fixture matching mobile</a></p>'
+            f'<p><a href="{escape(recommend_desktop)}">Fixture recommendations desktop</a></p>'
+            f'<p><a href="{escape(recommend_mobile)}">Fixture recommendations mobile</a></p>'
             f'<p><a href="{escape(denied)}">Deny sign-in</a></p></html>',
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )

@@ -31,7 +31,14 @@ TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 Role = Literal["candidate", "administrator"]
 Locale = Literal["en", "he"]
 Destination = Literal[
-    "profile", "admin", "jobs", "saved", "applications", "preferences", "career-profile"
+    "profile",
+    "admin",
+    "jobs",
+    "saved",
+    "applications",
+    "preferences",
+    "career-profile",
+    "recommended",
 ]
 
 

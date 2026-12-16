@@ -4,7 +4,10 @@ import { loadAccount } from "../../../lib/account";
 import { strings } from "../../../lib/i18n";
 import { readLocale, type LocaleParams } from "../../../lib/server-locale";
 import { selectedPosting } from "../../../lib/search";
-import { workspaceEnabled } from "../../../lib/workspace";
+import {
+  recommendationsEnabled,
+  workspaceEnabled,
+} from "../../../lib/workspace";
 import { Shell } from "../../components/shell";
 
 export default async function SignIn({
@@ -25,7 +28,8 @@ export default async function SignIn({
     requested === "saved" ||
     requested === "applications" ||
     requested === "preferences" ||
-    requested === "career-profile";
+    requested === "career-profile" ||
+    (requested === "recommended" && recommendationsEnabled());
   const destination =
     requested === "admin" || (personalDestination && workspaceEnabled())
       ? requested

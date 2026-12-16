@@ -304,6 +304,26 @@ export const profileData = profileFacts.extend({
     )
     .default({}),
 });
+export const matchEvidence = z.object({
+  kind: z.enum([
+    "skill",
+    "role",
+    "seniority",
+    "experience",
+    "leadership",
+    "availability",
+    "location_preference",
+    "arrangement_preference",
+    "title_preference",
+    "category_preference",
+    "seniority_preference",
+    "unclear",
+  ]),
+  scope: z.enum(["required", "preferred", "context"]),
+  status: z.enum(["match", "mismatch", "unknown", "uncertain"]),
+  value: z.string().nullable(),
+  references: z.array(z.string()),
+});
 export const matchPreview = z
   .object({
     version: z.string(),
@@ -312,28 +332,7 @@ export const matchPreview = z
     posting_id: z.uuid(),
     canonical_id: z.uuid(),
     evaluated_on: z.iso.date(),
-    evidence: z.array(
-      z.object({
-        kind: z.enum([
-          "skill",
-          "role",
-          "seniority",
-          "experience",
-          "leadership",
-          "availability",
-          "location_preference",
-          "arrangement_preference",
-          "title_preference",
-          "category_preference",
-          "seniority_preference",
-          "unclear",
-        ]),
-        scope: z.enum(["required", "preferred", "context"]),
-        status: z.enum(["match", "mismatch", "unknown", "uncertain"]),
-        value: z.string().nullable(),
-        references: z.array(z.string()),
-      }),
-    ),
+    evidence: z.array(matchEvidence),
   })
   .refine((result) =>
     result.state === "scored" ? result.score !== null : result.score === null,
@@ -352,3 +351,23 @@ export const cvDraft = z.object({
 export type ProfileData = z.infer<typeof profileData>;
 export type ProfileView = z.infer<typeof profileView>;
 export type CvDraft = z.infer<typeof cvDraft>;
+
+export const recommendationPage = z.object({
+  state: z.enum(["ready", "profile_needed", "no_matches"]),
+  next_cursor: z.string().nullable(),
+  items: z.array(
+    z.object({
+      posting_id: z.uuid(),
+      canonical_id: z.uuid(),
+      title: z.string(),
+      company: z.string(),
+      locations: z.array(z.string()),
+      discovered_at: z.iso.datetime({ offset: true }),
+      score: z.number().int().min(0).max(100),
+      version: z.string(),
+      strengths: z.array(matchEvidence),
+      unknown_requirements: z.array(matchEvidence),
+    }),
+  ),
+});
+export type RecommendationPage = z.infer<typeof recommendationPage>;

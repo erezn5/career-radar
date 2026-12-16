@@ -1,0 +1,215 @@
+{
+  "profiles": 21,
+  "pairs": 504,
+  "profiles_with_recommendations": 20,
+  "recommended_pairs": 67,
+  "unrelated_recommended_pairs": 4,
+  "weak_recommended_pairs": 20,
+  "metrics": {
+    "precision_at_3": 0.7167,
+    "recall_at_3": 0.9167,
+    "ndcg_at_3": 0.8619
+  },
+  "per_profile": {
+    "ha": {
+      "group": "software",
+      "returned": 4,
+      "relevant_returned": 1,
+      "top_three": [
+        3,
+        0,
+        1
+      ]
+    },
+    "hb": {
+      "group": "software",
+      "returned": 1,
+      "relevant_returned": 1,
+      "top_three": [
+        3
+      ]
+    },
+    "hc": {
+      "group": "software",
+      "returned": 4,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "hd": {
+      "group": "software",
+      "returned": 4,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        3,
+        2
+      ]
+    },
+    "he": {
+      "group": "software",
+      "returned": 3,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "hf": {
+      "group": "qa",
+      "returned": 3,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        1,
+        2
+      ]
+    },
+    "hg": {
+      "group": "qa",
+      "returned": 2,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2
+      ]
+    },
+    "hh": {
+      "group": "qa",
+      "returned": 3,
+      "relevant_returned": 1,
+      "top_three": [
+        2,
+        1,
+        0
+      ]
+    },
+    "hi": {
+      "group": "infrastructure",
+      "returned": 5,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        3,
+        2
+      ]
+    },
+    "hj": {
+      "group": "infrastructure",
+      "returned": 3,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "hk": {
+      "group": "infrastructure",
+      "returned": 4,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "hl": {
+      "group": "security",
+      "returned": 2,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2
+      ]
+    },
+    "hm": {
+      "group": "security",
+      "returned": 1,
+      "relevant_returned": 1,
+      "top_three": [
+        3
+      ]
+    },
+    "hn": {
+      "group": "security",
+      "returned": 3,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "ho": {
+      "group": "data_engineering",
+      "returned": 5,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        3,
+        2
+      ]
+    },
+    "hp": {
+      "group": "data_engineering",
+      "returned": 5,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        2,
+        2
+      ]
+    },
+    "hq": {
+      "group": "analytics",
+      "returned": 3,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        3,
+        3
+      ]
+    },
+    "hr": {
+      "group": "product",
+      "returned": 4,
+      "relevant_returned": 2,
+      "top_three": [
+        3,
+        2,
+        1
+      ]
+    },
+    "hs": {
+      "group": "leadership",
+      "returned": 3,
+      "relevant_returned": 3,
+      "top_three": [
+        2,
+        3,
+        2
+      ]
+    },
+    "ht": {
+      "group": "leadership",
+      "returned": 5,
+      "relevant_returned": 3,
+      "top_three": [
+        3,
+        2,
+        2
+      ]
+    },
+    "hu": {
+      "group": "incomplete",
+      "returned": 0,
+      "relevant_returned": 0,
+      "top_three": []
+    }
+  }
+}

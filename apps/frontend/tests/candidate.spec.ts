@@ -766,3 +766,74 @@ test("@stack job matching explains strengths, unknowns, and mandatory incompatib
     .evaluate((title) => title.scrollIntoView({ block: "start" }));
   await capture(page, "matching-evidence-he");
 });
+
+test("@stack recommends current profile matches with localized evidence and existing job actions", async ({
+  page,
+}, info) => {
+  await page.goto(`${backend}/en/recommended`);
+  await expect(page).toHaveURL(/destination=recommended$/);
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await chooseMockIdentity(
+    page,
+    `Fixture recommendations ${info.project.name}`,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Recommended for you", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Tell us about a role", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Edit career profile" }).click();
+  await page.getByRole("button", { name: "Add role" }).click();
+  await page
+    .getByRole("textbox", { name: "Job title" })
+    .fill("Senior Data Engineer");
+  await page.getByRole("textbox", { name: /^Start/ }).fill("2017");
+  await page.getByRole("checkbox", { name: "Current role" }).check();
+  await page
+    .getByRole("textbox", { name: "Technical skills" })
+    .fill("Python\nSQL");
+  await page
+    .getByRole("combobox", { name: "Seniority" })
+    .selectOption("senior");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("status")).toHaveText("Profile saved.");
+
+  await page.getByRole("link", { name: "Recommended for you" }).click();
+  const opportunity = page.locator(".workspace-list > li");
+  await expect(opportunity).toHaveCount(1);
+  await expect(opportunity).toContainText("Compatibility 75/100");
+  await expect(opportunity).toContainText("Check this requirement");
+  await opportunity.getByText("Why this matches").click();
+  await expect(
+    opportunity.getByText("Technical skill SQL", { exact: false }),
+  ).toBeVisible();
+  await accessible(page);
+  await capture(page, "recommendations-en");
+  await opportunity.getByRole("button", { name: "Save job" }).click();
+  await expect(
+    opportunity.getByRole("button", { name: "Remove saved job" }),
+  ).toBeVisible();
+  await expect(
+    opportunity.getByRole("link", { name: "Track application" }),
+  ).toHaveAttribute("href", /applications\?job=/);
+
+  await page.getByRole("link", { name: "Recently discovered" }).click();
+  await expect(page).toHaveURL(/sort=newest$/);
+  await expect(opportunity).toHaveCount(1);
+  const job = opportunity.getByRole("link", { name: "מהנדסת נתונים בכירה" });
+  await expect(job).toHaveAttribute("href", /\/en\/jobs\?job=.*#details$/);
+  await job.click();
+  await expect(
+    page.getByRole("complementary", { name: "Job details" }),
+  ).toBeVisible();
+
+  await page.goto(`${backend}/he/recommended?sort=newest`);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(
+    page.getByRole("heading", { name: "מומלץ בשבילך", level: 1 }),
+  ).toBeVisible();
+  await expect(opportunity).toContainText("75/100");
+  await accessible(page);
+  await capture(page, "recommendations-he");
+});

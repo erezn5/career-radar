@@ -3,6 +3,7 @@ import { localApiOrigin, sessionHeaders } from "./account";
 import {
   candidatePreferences,
   profileView,
+  recommendationPage,
   savedJobs,
   trackedApplications,
   type ApplicationStatus,
@@ -19,6 +20,13 @@ export function matchingPreviewEnabled() {
   return (
     workspaceEnabled() &&
     process.env.CAREERRADAR_MATCHING_PREVIEW_MODE === "local"
+  );
+}
+
+export function recommendationsEnabled() {
+  return (
+    matchingPreviewEnabled() &&
+    process.env.CAREERRADAR_RECOMMENDATIONS_MODE === "local"
   );
 }
 
@@ -74,4 +82,17 @@ export function readOffset(value: unknown) {
   return typeof value === "string" && /^\d{1,7}$/.test(value)
     ? Math.min(Number(value), 1_000_000)
     : 0;
+}
+
+export async function loadRecommendations(
+  sort: "best" | "newest",
+  cursor?: string,
+) {
+  const query = new URLSearchParams({ sort });
+  if (cursor) query.set("cursor", cursor);
+  const response = await workspaceRequest(`recommendations?${query}`);
+  if (response.status === 409) return { state: "changed" } as const;
+  if (response.status === 401) return { state: "expired" } as const;
+  if (!response.ok) throw new Error("Recommendations unavailable");
+  return recommendationPage.parse(await response.json());
 }

@@ -92,13 +92,13 @@ backend and frontend switches. The frozen holdout improved on keyword ranking
 but missed its Precision@3 floor. Engineering and ranking quality remain
 separate gates. [Scoring and evaluation](docs/phase-4-1-job-matching.md).
 
-## Phase 3.6 — Planned visual transformation
+## Phase 3.6 — Next major UX milestone
 
-This later design milestone will balance the color palette, add a My Career
-Pipeline Kanban board with board and list views, and provide accessible drag
-and drop with keyboard and mobile alternatives. It also plans simpler
-navigation, collapsible mobile filters, and actionable admin dashboards.
-Implementation is outside Phase 4.1.
+Visual Identity and My Career Pipeline will add a balanced color palette and
+a Jira-inspired application Kanban with board and list views, accessible drag
+and drop, and keyboard and mobile alternatives. It will also simplify navigation,
+make mobile filters collapsible, improve recommendation presentation, and make
+admin dashboards more actionable.
 
 ## Phase 4.1.1 — Matching quality calibration
 
@@ -107,3 +107,13 @@ ranking ties and conservative related-role scoring. The fresh synthetic
 holdout met the aggregate quality gates. QA remains a weaker cohort.
 Phase 4.2 may proceed using synthetic data. See the
 [calibration report](docs/phase-4-1-1-matching-calibration.md).
+
+## Phase 4.2 — Personalized recommendations
+
+The owner-scoped recommendation preview ranks eligible synthetic vacancies
+using the existing v2 scorer. It supports best-match and recently discovered
+ordering, concise explanations, and existing workspace actions. It is off by
+default. Bounded retrieval preserved the exhaustive top ten on the measured
+50,000-posting workloads. QA gaps and weak or unrelated results in the
+historical label audit remain open. See the
+[engineering and quality report](docs/phase-4-2-recommendations.md).
