@@ -9,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from careerradar.candidate_profile import ProfileData
 from careerradar.config import MatchingWeights
 from careerradar.domain import JobStatus
-from careerradar.intelligence.matching import MAX_DESCRIPTION, MatchResult, Vacancy, score_match
+from careerradar.intelligence.matching import (
+    CALIBRATED_POLICY,
+    MAX_DESCRIPTION,
+    MatchResult,
+    Vacancy,
+    assess_match,
+)
 from careerradar.models import (
     CandidatePreferences,
     CandidateProfile,
@@ -61,13 +67,14 @@ async def posting_match(
         return None
     title, locations, description, canonical, data, preferences = row
     today = datetime.now(UTC).date()
-    result = score_match(
+    result = assess_match(
         ProfileData.model_validate(data) if data is not None else ProfileData(),
         Preferences.model_validate(preferences) if preferences else Preferences(),
         Vacancy(title, locations, description),
         weights=weights,
         as_of=today,
-    )
+        policy=CALIBRATED_POLICY,
+    ).result
     return MatchPreview(
         **result.model_dump(), posting_id=posting_id, canonical_id=canonical, evaluated_on=today
     )

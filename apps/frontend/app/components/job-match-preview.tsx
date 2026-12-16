@@ -64,9 +64,11 @@ function EvidenceGroup({
               ? t.arrangementLabels[arrangement]
               : item.kind === "experience" && item.value
                 ? `${item.value} ${copy.years}`
-                : item.value
-                  ? (displaySkills[item.value] ?? item.value)
-                  : null;
+                : item.value === "related_role"
+                  ? copy.relatedRole
+                  : item.value
+                    ? (displaySkills[item.value] ?? item.value)
+                    : null;
           const scope =
             item.kind.endsWith("_preference") || item.scope === "context"
               ? ""

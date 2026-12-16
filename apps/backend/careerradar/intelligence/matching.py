@@ -22,6 +22,7 @@ from careerradar.intelligence.normalization import (
 from careerradar.workspace import Preferences
 
 ALGORITHM_VERSION = "1"
+CALIBRATION_VERSION = "2"
 MAX_DESCRIPTION = 24_000
 MAX_REQUIREMENTS = 24
 
@@ -80,6 +81,18 @@ ROLE_PATTERNS = {
     "design": r"(?:product )?design(?:er)?|ux|ui designer|מעצב(?:ת)?",
     "software": r"software (?:engineer|developer)|(?:מהנדס(?:ת)?|מפתח(?:ת)?) תוכנה",
 }
+# Functional relationships only earn credit when the posting's skills corroborate them.
+RELATED_FAMILIES = frozenset(
+    frozenset(pair)
+    for pair in (
+        ("backend", "infrastructure"),
+        ("backend", "qa"),
+        ("frontend", "qa"),
+        ("data_engineering", "data_analysis"),
+        ("infrastructure", "security"),
+        ("product", "data_analysis"),
+    )
+)
 IC_LEVELS = [
     Seniority.INTERN,
     Seniority.JUNIOR,
@@ -128,6 +141,52 @@ class MatchResult(BaseModel):
     state: Literal["scored", "insufficient_evidence", "mandatory_mismatch"]
     score: int | None
     evidence: list[Evidence]
+
+
+@dataclass(frozen=True, slots=True)
+class Calibration:
+    """Named switches reproduce development ablations. They are not user settings."""
+
+    precise: bool = False
+    evidence_ties: bool = False
+    adjacent_roles: bool = False
+    transfer_cap: bool = False
+    conservative_unknown: bool = False
+
+
+CALIBRATED_POLICY = Calibration(
+    evidence_ties=True,
+    adjacent_roles=True,
+    transfer_cap=True,
+    conservative_unknown=True,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MatchAssessment:
+    result: MatchResult
+    internal_score: Fraction | None
+    direct_role: bool
+
+    def rank_key(
+        self, posting_key: str, policy: Calibration
+    ) -> tuple[Fraction, Fraction, int, int, str]:
+        if self.result.score is None or self.internal_score is None:
+            raise ValueError("An unscored match cannot enter the ranking")
+        score = self.internal_score if policy.precise else Fraction(self.result.score, 100)
+        if not policy.evidence_ties:
+            return -score, Fraction(), 0, 0, posting_key
+        mandatory = [item for item in self.result.evidence if item.scope == "required"]
+        coverage = (
+            Fraction(sum(item.status == "match" for item in mandatory), len(mandatory))
+            if mandatory
+            else Fraction()
+        )
+        qualifications = sum(
+            item.status == "match" and item.kind in {"skill", "experience", "leadership"}
+            for item in self.result.evidence
+        )
+        return -score, -coverage, -qualifications, -int(self.direct_role), posting_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,14 +420,15 @@ def requirement_signals(
     return results
 
 
-def score_match(
+def assess_match(
     profile: ProfileData,
     preferences: Preferences,
     job: Vacancy,
     *,
     as_of: date,
     weights: MatchingWeights,
-) -> MatchResult:
+    policy: Calibration,
+) -> MatchAssessment:
     items, declared_area = requirements(job.description_html)
     job_taxonomy = classify(job.title, job.locations, "")
     if job_taxonomy.arrangement:
@@ -394,8 +454,35 @@ def score_match(
     known = [ref for ref, candidate_family in role_map.items() if candidate_family]
     categories = set(job_taxonomy.categories)
     candidate_categories = set(profile.labels.categories)
+    criteria = requirement_signals(items, profile, exact, as_of)
+    required_skills = [
+        item.evidence
+        for item in criteria
+        if item.evidence.kind == "skill" and item.evidence.scope == "required"
+    ]
+    supported_skills = [item for item in required_skills if item.status == "match"]
+    related = [
+        ref
+        for ref, candidate_family in role_map.items()
+        if family and candidate_family and frozenset((family, candidate_family)) in RELATED_FAMILIES
+    ]
     if exact:
         role = signal("role", "context", "match", [family_ref, *exact])
+    elif (
+        policy.adjacent_roles
+        and related
+        and supported_skills
+        and len(supported_skills) * 2 >= len(required_skills)
+    ):
+        skill_refs = [ref for item in supported_skills for ref in item.references]
+        role = signal(
+            "role",
+            "context",
+            "match",
+            list(dict.fromkeys([family_ref, *related, *skill_refs])),
+            "related_role",
+            partial=True,
+        )
     elif (
         family
         and family != "software"
@@ -409,7 +496,6 @@ def score_match(
     else:
         role = signal("role", "context", "unknown", [family_ref])
 
-    criteria = requirement_signals(items, profile, exact, as_of)
     groups: dict[str, list[Signal]] = {"role": [role]}
     for kind, group in (
         ("skill", "skills"),
@@ -498,14 +584,22 @@ def score_match(
     )
 
     config = weights.model_dump_json().encode()
-    version = f"{ALGORITHM_VERSION}+{sha256(config).hexdigest()[:12]}"
+    if policy == Calibration():
+        algorithm = ALGORITHM_VERSION
+    elif policy == CALIBRATED_POLICY:
+        algorithm = CALIBRATION_VERSION
+    else:
+        algorithm = f"{CALIBRATION_VERSION}-ablation"
+    version = f"{algorithm}+{sha256(config).hexdigest()[:12]}"
     evidence = [item.evidence for item in criteria] + [role.evidence]
     evidence.extend(
         item.evidence for key in ("seniority", "preferences") for item in groups.get(key, [])
     )
     if any(item.scope == "required" and item.status == "mismatch" for item in evidence):
-        return MatchResult(
-            version=version, state="mandatory_mismatch", score=None, evidence=evidence
+        return MatchAssessment(
+            MatchResult(version=version, state="mandatory_mismatch", score=None, evidence=evidence),
+            None,
+            bool(exact),
         )
 
     observed = [
@@ -515,24 +609,57 @@ def score_match(
         and any(item.evidence.status in {"match", "mismatch"} for item in values)
     ]
     if len(observed) < 2:
-        return MatchResult(
-            version=version, state="insufficient_evidence", score=None, evidence=evidence
+        return MatchAssessment(
+            MatchResult(
+                version=version, state="insufficient_evidence", score=None, evidence=evidence
+            ),
+            None,
+            bool(exact),
         )
 
-    def mean(values: list[Signal]) -> Fraction:
-        units = [(item.strength, 2 if item.evidence.scope == "required" else 1) for item in values]
+    def mean(name: str, values: list[Signal]) -> Fraction:
+        units = [
+            (
+                Fraction(1, 4)
+                if policy.conservative_unknown
+                and name != "preferences"
+                and item.evidence.status == "unknown"
+                else item.strength,
+                2 if item.evidence.scope == "required" else 1,
+            )
+            for item in values
+        ]
         return sum((value * weight for value, weight in units), Fraction()) / sum(
             weight for _, weight in units
         )
 
     configured = weights.model_dump()
-    active = [(mean(values), configured[name]) for name, values in groups.items()]
+    active = [(mean(name, values), configured[name]) for name, values in groups.items()]
     fraction = sum((value * weight for value, weight in active), Fraction()) / sum(
         weight for _, weight in active
     )
-    score = int(fraction * 20 + Fraction(1, 2)) * 5
-    if any(
+    unresolved = any(
         item.scope == "required" and item.status in {"unknown", "uncertain"} for item in evidence
-    ):
-        score = min(score, 75)
-    return MatchResult(version=version, state="scored", score=score, evidence=evidence)
+    )
+    if unresolved or (policy.transfer_cap and not exact):
+        fraction = min(fraction, Fraction(3, 4))
+    score = int(fraction * 20 + Fraction(1, 2)) * 5
+    return MatchAssessment(
+        MatchResult(version=version, state="scored", score=score, evidence=evidence),
+        fraction,
+        bool(exact),
+    )
+
+
+def score_match(
+    profile: ProfileData,
+    preferences: Preferences,
+    job: Vacancy,
+    *,
+    as_of: date,
+    weights: MatchingWeights,
+) -> MatchResult:
+    """Version 1 entry point retained for the frozen Phase 4.1 evaluation."""
+    return assess_match(
+        profile, preferences, job, as_of=as_of, weights=weights, policy=Calibration()
+    ).result
