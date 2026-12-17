@@ -580,6 +580,8 @@ export function CareerPipeline({
   function laneOffset(scroller: HTMLElement, lane: HTMLElement) {
     const bounds = scroller.getBoundingClientRect();
     const column = lane.getBoundingClientRect();
+    if (window.matchMedia("(max-width: 680px)").matches)
+      return column.left + column.width / 2 - (bounds.left + bounds.width / 2);
     return locale === "he"
       ? column.right - bounds.right
       : column.left - bounds.left;

@@ -7,11 +7,13 @@ export function ExplorerFilters({
   selected,
   children,
   openOnMobile = false,
+  id,
 }: {
   label: string;
   selected: number;
   children: ReactNode;
   openOnMobile?: boolean;
+  id?: string;
 }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
 
@@ -27,7 +29,7 @@ export function ExplorerFilters({
   }, [openOnMobile]);
 
   return (
-    <details className="explorer-filters" ref={disclosure} open>
+    <details id={id} className="explorer-filters" ref={disclosure} open>
       <summary>
         {label} {selected > 0 && <span className="tag">{selected}</span>}
       </summary>

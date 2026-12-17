@@ -82,6 +82,7 @@ export async function Shell({
         active: section === "profile",
       }}
       admin={admin}
+      pipeline={section === "pipeline"}
     >
       {children}
     </ProductFrame>

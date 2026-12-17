@@ -1121,11 +1121,27 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
 
   await accessible(page);
   if (isMobile) {
+    await page.getByRole("link", { name: "Search and filter pipeline" }).tap();
+    await expect(
+      page.getByRole("searchbox", {
+        name: "Find a role, company, or location",
+      }),
+    ).toBeFocused();
+    await page.locator("#pipeline-filters > summary").tap();
+    await expect(page.locator("#pipeline-filters")).toBeHidden();
     const shortcuts = page.getByRole("navigation", { name: "Jump to stage" });
     const interview = shortcuts.getByRole("button", { name: "Interview" });
     await interview.tap();
     await expect(interview).toHaveAttribute("aria-current", "true");
     await expect(lane("Interview")).toBeInViewport({ ratio: 0.65 });
+    await expect
+      .poll(() =>
+        lane("Interview").evaluate((el) => {
+          const { left, width } = el.getBoundingClientRect();
+          return Math.abs(left + width / 2 - innerWidth / 2);
+        }),
+      )
+      .toBeLessThan(4);
     const board = page.locator(".pipeline-board");
     expect(
       await lane("Interview").evaluate((el) => el.clientWidth),
@@ -1289,6 +1305,8 @@ test("product navigation adapts to the viewport and retains the chosen theme", a
     const search = page.getByRole("searchbox", {
       name: "Search jobs, companies, or skills",
     });
+    await page.keyboard.press("Control+k");
+    await expect(search).toBeFocused();
     await search.fill("backend");
     await search.press("Enter");
     await expect(page).toHaveURL(/\/en\/jobs\?q=backend/);

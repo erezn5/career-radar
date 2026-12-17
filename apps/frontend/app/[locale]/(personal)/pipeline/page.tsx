@@ -24,6 +24,20 @@ import { Loading } from "../../../components/states";
 
 export const dynamic = "force-dynamic";
 
+function pipelineHref(
+  locale: Locale,
+  mode: "board" | "list",
+  stage?: Stage,
+  term = "",
+  offset = 0,
+) {
+  const params = new URLSearchParams({ view: mode });
+  if (stage) params.set("stage", stage);
+  if (term) params.set("q", term);
+  if (offset) params.set("offset", String(offset));
+  return `/${locale}/pipeline?${params}`;
+}
+
 async function Pipeline({
   locale,
   view,
@@ -39,14 +53,6 @@ async function Pipeline({
 }) {
   const copy = pipelineCopy(locale);
   const t = strings(locale);
-  const base = `/${locale}/pipeline`;
-  function href(mode: "board" | "list", next = 0) {
-    const params = new URLSearchParams({ view: mode });
-    if (stage) params.set("stage", stage);
-    if (term) params.set("q", term);
-    if (next) params.set("offset", String(next));
-    return `${base}?${params}`;
-  }
   try {
     const [saved, apps, matches] = await Promise.all([
       !stage || stage === "saved"
@@ -65,68 +71,6 @@ async function Pipeline({
         : {};
     return (
       <>
-        <div className="pipeline-toolbar">
-          <nav className="segmented" aria-label={copy.view}>
-            {(["board", "list"] as const).map((mode) => (
-              <Link
-                key={mode}
-                href={href(mode, offset)}
-                aria-current={view === mode ? "page" : undefined}
-              >
-                {mode === "board" ? (
-                  <Columns3 size={17} aria-hidden="true" />
-                ) : (
-                  <List size={17} aria-hidden="true" />
-                )}
-                {copy[mode]}
-              </Link>
-            ))}
-          </nav>
-          <ExplorerFilters
-            label={t.filters}
-            selected={Number(Boolean(stage)) + Number(Boolean(term))}
-            openOnMobile={view === "list"}
-          >
-            <form
-              method="get"
-              action={base}
-              role="search"
-              aria-label={copy.search}
-            >
-              <input type="hidden" name="view" value={view} />
-              <label className="field pipeline-search">
-                <Search size={17} aria-hidden="true" />
-                <span className="sr-only">{copy.search}</span>
-                <input
-                  name="q"
-                  type="search"
-                  defaultValue={term}
-                  key={term}
-                  maxLength={120}
-                  placeholder={copy.search}
-                />
-              </label>
-              <label className="field">
-                <span className="sr-only">{copy.stageFilter}</span>
-                <select
-                  name="stage"
-                  defaultValue={stage ?? ""}
-                  key={stage ?? ""}
-                >
-                  <option value="">{copy.allStages}</option>
-                  {stages.map((value) => (
-                    <option key={value} value={value}>
-                      {copy.stages[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" className="button secondary">
-                {t.applyFilters}
-              </button>
-            </form>
-          </ExplorerFilters>
-        </div>
         <CareerPipeline
           key={stage ?? "all"}
           cards={[...(saved?.items ?? []), ...(apps?.items ?? [])]}
@@ -138,19 +82,34 @@ async function Pipeline({
         {(offset > 0 || saved?.has_more || apps?.has_more) && (
           <nav className="pagination" aria-label={t.pagination}>
             {offset > 0 && (
-              <Link href={href(view, Math.max(0, offset - 50))}>
+              <Link
+                href={pipelineHref(
+                  locale,
+                  view,
+                  stage,
+                  term,
+                  Math.max(0, offset - 50),
+                )}
+              >
                 {copy.previousBatch}
               </Link>
             )}
             {offset < 1_000_000 && (saved?.has_more || apps?.has_more) && (
-              <Link href={href(view, offset + 50)}>{copy.nextBatch}</Link>
+              <Link href={pipelineHref(locale, view, stage, term, offset + 50)}>
+                {copy.nextBatch}
+              </Link>
             )}
           </nav>
         )}
       </>
     );
   } catch {
-    return <WorkspaceFailure locale={locale} href={href(view, offset)} />;
+    return (
+      <WorkspaceFailure
+        locale={locale}
+        href={pipelineHref(locale, view, stage, term, offset)}
+      />
+    );
   }
 }
 
@@ -172,19 +131,95 @@ export default async function Page({
   const stage = z.enum(stages).safeParse(query.stage).data;
   const term = typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
   const offset = readOffset(query.offset);
+  const base = `/${locale}/pipeline`;
   return (
     <Shell locale={locale} section="pipeline">
       <div className="pipeline-page">
-        <header className="pipeline-heading">
-          <div>
-            <h1>{copy.title}</h1>
-            <p className="muted">{copy.introduction}</p>
-          </div>
-          <Link className="button primary" href={jobsLink(locale)}>
-            <Compass size={17} aria-hidden="true" />
-            {t.explore}
-          </Link>
-        </header>
+        <div className="pipeline-controls pipeline-toolbar">
+          <header className="pipeline-heading">
+            <div>
+              <h1>{copy.title}</h1>
+              <p className="muted">{copy.introduction}</p>
+            </div>
+            <Link className="button primary" href={jobsLink(locale)}>
+              <Compass size={17} aria-hidden="true" />
+              {t.explore}
+            </Link>
+          </header>
+          {!account.failed && (
+            <>
+              <nav className="segmented" aria-label={copy.view}>
+                {(["board", "list"] as const).map((mode) => (
+                  <Link
+                    key={mode}
+                    href={pipelineHref(locale, mode, stage, term, offset)}
+                    aria-current={view === mode ? "page" : undefined}
+                  >
+                    {mode === "board" ? (
+                      <Columns3 size={17} aria-hidden="true" />
+                    ) : (
+                      <List size={17} aria-hidden="true" />
+                    )}
+                    {copy[mode]}
+                  </Link>
+                ))}
+              </nav>
+              <ExplorerFilters
+                id="pipeline-filters"
+                label={t.filters}
+                selected={Number(Boolean(stage)) + Number(Boolean(term))}
+                openOnMobile={view === "list"}
+              >
+                <form
+                  method="get"
+                  action={base}
+                  role="search"
+                  aria-label={copy.search}
+                >
+                  <input type="hidden" name="view" value={view} />
+                  <label className="field pipeline-search">
+                    <Search size={17} aria-hidden="true" />
+                    <span className="sr-only">{copy.search}</span>
+                    <input
+                      name="q"
+                      type="search"
+                      defaultValue={term}
+                      key={term}
+                      maxLength={120}
+                      placeholder={copy.search}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="sr-only">{copy.stageFilter}</span>
+                    <select
+                      name="stage"
+                      defaultValue={stage ?? ""}
+                      key={stage ?? ""}
+                    >
+                      <option value="">{copy.allStages}</option>
+                      {stages.map((value) => (
+                        <option key={value} value={value}>
+                          {copy.stages[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit" className="button secondary">
+                    {t.applyFilters}
+                  </button>
+                  {(stage || term) && (
+                    <Link
+                      className="pipeline-reset"
+                      href={pipelineHref(locale, view)}
+                    >
+                      {t.clear}
+                    </Link>
+                  )}
+                </form>
+              </ExplorerFilters>
+            </>
+          )}
+        </div>
         {account.failed ? (
           <WorkspaceFailure locale={locale} href={`/${locale}/pipeline`} />
         ) : (

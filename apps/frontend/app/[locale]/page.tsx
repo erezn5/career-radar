@@ -5,11 +5,11 @@ import {
   CalendarDays,
   ChevronRight,
   Compass,
-  Flag,
+  Target,
+  Trophy,
   MapPin,
   Search,
   Send,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,6 +29,7 @@ import {
   workspaceEnabled,
 } from "../../lib/workspace";
 import { CompanyMark } from "../components/company-mark";
+import { JobActions } from "../components/job-actions";
 import { evidenceText } from "../components/match-evidence";
 import { Shell } from "../components/shell";
 import { Empty, Failure } from "../components/states";
@@ -46,6 +47,9 @@ function homeCopy(locale: Locale) {
         nextSaved: "לעיון במשרות ששמרתם",
         greeting: "שלום",
         glance: "הקריירה שלכם במבט אחד",
+        matches: "משרות שמתאימות לכם",
+        matchBasis: "על בסיס הכישורים והניסיון שאישרתם.",
+        activeInterview: "מועמדות בשלב ראיון",
       }
     : {
         welcome: "Make your next career move.",
@@ -56,6 +60,10 @@ function homeCopy(locale: Locale) {
         nextSaved: "Review your saved jobs",
         greeting: "Welcome",
         glance: "Your career at a glance",
+        matches: "Matching opportunities for you",
+        matchBasis:
+          "Personalized roles based on your confirmed skills and experience.",
+        activeInterview: "In interview",
       };
 }
 
@@ -110,7 +118,7 @@ async function PersonalSignals({
     },
     {
       stage: "offer",
-      icon: Flag,
+      icon: Trophy,
       label: t.applicationLabels.offer,
       count: offers.length,
       more: apps.has_more,
@@ -124,6 +132,7 @@ async function PersonalSignals({
       : home.nextSaved;
   const stage =
     next && ("status" in next ? applicationStage(next.status) : "saved");
+  const activeInterview = interview[0];
   return !summary ? (
     <section className="signal-overview" aria-label={home.glance}>
       <div className="signal-grid">
@@ -149,102 +158,180 @@ async function PersonalSignals({
       </div>
     </section>
   ) : (
-    <section
-      className="dashboard-panel dashboard-progress"
-      aria-labelledby="dashboard-progress"
-    >
-      <div className="dashboard-panel-heading">
-        <TrendingUp size={21} aria-hidden="true" />
-        <h2 id="dashboard-progress">{copy.yourProgress}</h2>
-      </div>
-      <ul className="dashboard-progress-stages">
-        {metrics.slice(1).map(({ stage, icon: Icon, label, count, more }) => (
-          <li key={stage} data-stage={stage}>
-            <Link href={`/${locale}/pipeline?stage=${stage}`}>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-              <strong>
-                <bdi>
-                  {count}
-                  {more ? "+" : ""}
-                </bdi>
-              </strong>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {next ? (
-        <Link
-          className="dashboard-next"
-          href={`/${locale}/pipeline?stage=${stage}`}
-        >
-          <span className="dashboard-next-icon">
-            <ArrowDownRight size={19} aria-hidden="true" />
-          </span>
-          <span>
-            <strong>{title}</strong>
-            <small>
-              <bdi>{next.title ?? next.company ?? t.vacancyUnavailable}</bdi>
-            </small>
-          </span>
-          <ChevronRight className="directional" size={18} aria-hidden="true" />
+    <>
+      <section
+        className="dashboard-panel dashboard-progress"
+        aria-labelledby="dashboard-progress"
+      >
+        <div className="dashboard-panel-heading">
+          <TrendingUp size={21} aria-hidden="true" />
+          <h2 id="dashboard-progress">{copy.yourProgress}</h2>
+        </div>
+        <ul className="dashboard-progress-stages">
+          {metrics.map(
+            ({ stage: destination, icon: Icon, label, count, more }) => (
+              <li
+                key={destination}
+                data-stage={destination}
+                data-populated={count > 0}
+              >
+                <Link href={`/${locale}/pipeline?stage=${destination}`}>
+                  <span className="progress-stage-icon">
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  {label}
+                  <span className="sr-only">
+                    <bdi>
+                      {": "}
+                      {count}
+                      {more ? "+" : ""}
+                    </bdi>
+                  </span>
+                </Link>
+              </li>
+            ),
+          )}
+        </ul>
+        {next ? (
+          <Link
+            className="dashboard-next"
+            href={`/${locale}/pipeline?stage=${stage}`}
+          >
+            <span className="dashboard-next-icon">
+              <ArrowDownRight size={19} aria-hidden="true" />
+            </span>
+            <span>
+              <strong>{title}</strong>
+              <small>
+                <bdi>{next.title ?? next.company ?? t.vacancyUnavailable}</bdi>
+              </small>
+            </span>
+            <ChevronRight
+              className="directional"
+              size={18}
+              aria-hidden="true"
+            />
+          </Link>
+        ) : (
+          <p className="dashboard-next muted">{copy.explorePrompt}</p>
+        )}
+        <Link className="dashboard-cta" href={`/${locale}/pipeline`}>
+          {copy.openPipeline}
+          <ArrowUpRight size={15} aria-hidden="true" />
         </Link>
-      ) : (
-        <p className="dashboard-next muted">{copy.explorePrompt}</p>
+      </section>
+      {activeInterview && (
+        <section className="dashboard-panel dashboard-interview">
+          <div className="dashboard-panel-heading">
+            <CalendarDays size={21} aria-hidden="true" />
+            <h2>{home.activeInterview}</h2>
+          </div>
+          <div className="dashboard-interview-role">
+            <CompanyMark company={activeInterview.company} />
+            <div>
+              <strong>
+                <bdi>{activeInterview.title ?? t.vacancyUnavailable}</bdi>
+              </strong>
+              {activeInterview.company && (
+                <p>
+                  <bdi>{activeInterview.company}</bdi>
+                </p>
+              )}
+              <p>
+                {t.applicationDate} ·{" "}
+                <bdi>{displayDate(locale, activeInterview.applied_on)}</bdi>
+              </p>
+            </div>
+          </div>
+          <Link
+            className="button primary"
+            href={`/${locale}/pipeline?stage=interview`}
+          >
+            {copy.openPipeline}
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
       )}
-      <Link className="dashboard-cta" href={`/${locale}/pipeline`}>
-        {copy.openPipeline}
-        <ArrowUpRight size={15} aria-hidden="true" />
-      </Link>
-    </section>
+    </>
   );
 }
 
 async function RecommendedSpotlight({ locale }: { locale: Locale }) {
   const copy = pipelineCopy(locale);
   const t = strings(locale);
+  const home = homeCopy(locale);
   const page = await loadRecommendations("best").catch(() => null);
-  const first = page && "items" in page ? page.items[0] : undefined;
+  const matches = page && "items" in page ? page.items.slice(0, 3) : [];
+  const saved = matches.length
+    ? await loadSaved(
+        0,
+        matches.map((job) => job.posting_id),
+      ).catch(() => null)
+    : null;
   const needsProfile = page?.state === "profile_needed";
-  const skill = first?.strengths.find((item) => item.kind === "skill");
   return (
     <section className="dashboard-panel match-spotlight">
       <div className="dashboard-panel-heading">
-        <span className="spotlight-icon">
-          <Sparkles size={18} aria-hidden="true" />
-        </span>
-        <h2>{t.recommended}</h2>
+        <Target size={24} aria-hidden="true" />
+        <div>
+          <h2>{home.matches}</h2>
+          {matches.length > 0 && <p className="muted">{home.matchBasis}</p>}
+        </div>
       </div>
-      {first ? (
-        <>
-          <div className="spotlight-match">
-            <CompanyMark company={first.company} />
-            <div>
-              <Link
-                className="spotlight-job"
-                href={jobsLink(locale, {}, first.posting_id) + "#details"}
-              >
-                <bdi>{first.title}</bdi>
-              </Link>
-              <p>
-                <bdi>{first.company}</bdi>
-              </p>
-            </div>
-            <div className="spotlight-score">
-              <strong>
-                <bdi>{first.score}/100</bdi>
-              </strong>
-              <small>{copy.score}</small>
-            </div>
-          </div>
-          {skill && (
-            <p className="spotlight-evidence">
-              <Sparkles size={14} aria-hidden="true" />
-              {evidenceText(skill, locale).label}{" "}
-              <bdi>{evidenceText(skill, locale).value}</bdi>
-            </p>
-          )}
-        </>
+      {matches.length > 0 ? (
+        <ul className="dashboard-matches">
+          {matches.map((job) => (
+            <li className="spotlight-match" key={job.canonical_id}>
+              <CompanyMark company={job.company} />
+              <div className="spotlight-identity">
+                <Link
+                  className="spotlight-job"
+                  href={jobsLink(locale, {}, job.posting_id) + "#details"}
+                >
+                  <bdi>{job.title}</bdi>
+                </Link>
+                <p>
+                  <bdi>{job.company}</bdi>
+                </p>
+                {job.locations[0] && (
+                  <p className="dashboard-location">
+                    <MapPin size={14} aria-hidden="true" />
+                    <bdi>{job.locations[0]}</bdi>
+                  </p>
+                )}
+              </div>
+              <div className="spotlight-evidence">
+                <span className="spotlight-score product-badge">
+                  <Target size={15} aria-hidden="true" />
+                  <bdi>{job.score}/100</bdi> {copy.score}
+                </span>
+                <ul>
+                  {job.strengths
+                    .filter((item) => item.kind === "skill")
+                    .slice(0, 3)
+                    .map((item) => {
+                      const skill = evidenceText(item, locale);
+                      return (
+                        <li key={skill.value}>
+                          <bdi>{skill.value}</bdi>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+              {saved && (
+                <JobActions
+                  locale={locale}
+                  postingId={job.posting_id}
+                  saved={saved.items.find(
+                    (item) => item.canonical_id === job.canonical_id,
+                  )}
+                  signedIn
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="muted">
           {needsProfile ? copy.completeProfile : copy.recommendationPrompt}

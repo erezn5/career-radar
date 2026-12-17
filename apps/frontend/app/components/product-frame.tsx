@@ -6,13 +6,11 @@ import {
   ChevronDown,
   CircleUserRound,
   Columns3,
-  Compass,
-  LayoutDashboard,
+  House,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Radar,
   Search,
   Settings2,
   ShieldCheck,
@@ -26,8 +24,8 @@ import { jobsLink, type Locale } from "../../lib/search";
 import { strings } from "../../lib/i18n";
 
 const icons = {
-  dashboard: LayoutDashboard,
-  jobs: Compass,
+  dashboard: House,
+  jobs: Search,
   recommended: Sparkles,
   pipeline: Columns3,
   saved: Bookmark,
@@ -53,6 +51,7 @@ export function ProductFrame({
   environment,
   account,
   admin,
+  pipeline,
   children,
 }: {
   locale: Locale;
@@ -69,6 +68,7 @@ export function ProductFrame({
     active: boolean;
   };
   admin: boolean;
+  pipeline: boolean;
   children: ReactNode;
 }) {
   const t = strings(locale);
@@ -81,9 +81,8 @@ export function ProductFrame({
         collapse: "כיווץ סרגל הניווט",
         theme: "ערכת צבעים כהה",
         account: "תפריט חשבון",
-        workspace: "הקריירה שלי",
-        explore: "חיפוש והמלצות",
         searchJobs: "חיפוש משרות, חברות או כישורים",
+        searchPipeline: "חיפוש וסינון במעקב",
         dock: "ניווט מהיר",
         shortJobs: "חיפוש",
         shortRecommendations: "מומלץ",
@@ -97,9 +96,8 @@ export function ProductFrame({
         collapse: "Collapse sidebar",
         theme: "Dark theme",
         account: "Account menu",
-        workspace: "My career",
-        explore: "Discovery",
         searchJobs: "Search jobs, companies, or skills",
+        searchPipeline: "Search and filter pipeline",
         dock: "Quick navigation",
         shortJobs: "Discover",
         shortRecommendations: "Recommended",
@@ -108,6 +106,7 @@ export function ProductFrame({
       };
   const drawer = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">();
 
@@ -121,8 +120,25 @@ export function ProductFrame({
     const closeDrawer = () => {
       if (viewport.matches) drawer.current?.close();
     };
+    const focusSearch = (event: KeyboardEvent) => {
+      if (
+        viewport.matches &&
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open]") &&
+        search.current
+      ) {
+        event.preventDefault();
+        search.current.focus();
+      }
+    };
     viewport.addEventListener("change", closeDrawer);
-    return () => viewport.removeEventListener("change", closeDrawer);
+    window.addEventListener("keydown", focusSearch);
+    return () => {
+      viewport.removeEventListener("change", closeDrawer);
+      window.removeEventListener("keydown", focusSearch);
+    };
   }, []);
 
   function collapse() {
@@ -153,7 +169,7 @@ export function ProductFrame({
         title={item.label}
         onClick={close}
       >
-        <Icon size={19} aria-hidden="true" />
+        <Icon size={21} aria-hidden="true" />
         <span>{short}</span>
       </Link>
     );
@@ -164,13 +180,11 @@ export function ProductFrame({
       <nav className="main-nav product-nav" aria-label={t.nav}>
         {main.length > 0 && (
           <div className="product-nav-group">
-            <p>{copy.explore}</p>
             {main.map((item) => navItem(item, close))}
           </div>
         )}
         {workspace.length > 0 && (
           <div className="product-nav-group">
-            <p>{copy.workspace}</p>
             {workspace.map((item) => navItem(item, close))}
           </div>
         )}
@@ -191,8 +205,8 @@ export function ProductFrame({
         onClick={close}
         aria-label="CareerRadar"
       >
-        <span className="product-brand-mark">
-          <Radar size={23} aria-hidden="true" />
+        <span className="product-brand-mark" aria-hidden="true">
+          <i />
         </span>
         <bdi>CareerRadar</bdi>
       </Link>
@@ -235,15 +249,6 @@ export function ProductFrame({
       <div className="product-main">
         <header className="product-top">
           <div className="product-top-start">
-            <button
-              type="button"
-              className="product-icon product-drawer-trigger"
-              aria-label={copy.open}
-              aria-haspopup="dialog"
-              onClick={() => drawer.current?.showModal()}
-            >
-              <Menu size={23} aria-hidden="true" />
-            </button>
             <div className="product-mobile-brand">{brand()}</div>
             {admin ? (
               <span className="product-crumb">{label}</span>
@@ -264,6 +269,7 @@ export function ProductFrame({
                   {copy.searchJobs}
                 </label>
                 <input
+                  ref={search}
                   id="product-search"
                   name="q"
                   type="search"
@@ -271,10 +277,32 @@ export function ProductFrame({
                   placeholder={copy.searchJobs}
                   maxLength={120}
                 />
+                <kbd aria-hidden="true">⌘ K</kbd>
               </form>
             )}
           </div>
           <div className="product-tools">
+            {!admin && (
+              <Link
+                href={jobsLink(locale) + "#query"}
+                className="product-icon product-mobile-search"
+                data-pipeline-search={pipeline}
+                aria-label={pipeline ? copy.searchPipeline : copy.searchJobs}
+                onClick={(event) => {
+                  if (!pipeline) return;
+                  const filters = document.getElementById("pipeline-filters");
+                  if (filters instanceof HTMLDetailsElement) {
+                    event.preventDefault();
+                    filters.open = true;
+                    filters
+                      .querySelector<HTMLInputElement>('input[type="search"]')
+                      ?.focus();
+                  }
+                }}
+              >
+                <Search size={21} aria-hidden="true" />
+              </Link>
+            )}
             <button
               type="button"
               className="product-icon product-theme"
@@ -343,6 +371,15 @@ export function ProductFrame({
                   {t.signIn}
                 </Link>
               ))}
+            <button
+              type="button"
+              className="product-icon product-drawer-trigger"
+              aria-label={copy.open}
+              aria-haspopup="dialog"
+              onClick={() => drawer.current?.showModal()}
+            >
+              <Menu size={23} aria-hidden="true" />
+            </button>
           </div>
         </header>
         <main className="canvas product-canvas" id="content" tabIndex={-1}>
