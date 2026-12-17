@@ -92,13 +92,14 @@ backend and frontend switches. The frozen holdout improved on keyword ranking
 but missed its Precision@3 floor. Engineering and ranking quality remain
 separate gates. [Scoring and evaluation](docs/phase-4-1-job-matching.md).
 
-## Phase 3.6 — Next major UX milestone
+## Phase 3.6 — Visual Identity and My Career Pipeline
 
-Visual Identity and My Career Pipeline will add a balanced color palette and
-a Jira-inspired application Kanban with board and list views, accessible drag
-and drop, and keyboard and mobile alternatives. It will also simplify navigation,
-make mobile filters collapsible, improve recommendation presentation, and make
-admin dashboards more actionable.
+The local redesign brings job search and recent opportunities to the
+dashboard, adds an owner-scoped career pipeline with board and list views,
+and makes mobile filters collapsible. It also presents recommendations with
+clearer evidence and leads the operations dashboard with actionable issues.
+Visual sign-off is separate from engineering verification.
+[Design audit and verification](docs/phase-3-6-visual-identity.md)
 
 ## Phase 4.1.1 — Matching quality calibration
 

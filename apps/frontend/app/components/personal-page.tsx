@@ -1,16 +1,30 @@
 import Link from "next/link";
+import {
+  Bookmark,
+  Briefcase,
+  SlidersHorizontal,
+  UserRound,
+} from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { loadAccount } from "../../lib/account";
 import type { Vacancy } from "../../lib/contracts";
 import { strings } from "../../lib/i18n";
 import { jobsLink, type Locale } from "../../lib/search";
-import { recommendationsEnabled, workspaceEnabled } from "../../lib/workspace";
+import { workspaceEnabled } from "../../lib/workspace";
+import { ProductHeading } from "./product-heading";
 import { Shell } from "./shell";
 import { Loading } from "./states";
 
 type Section =
   "saved" | "applications" | "preferences" | "career-profile" | "recommended";
+const sectionIcons = {
+  saved: Bookmark,
+  applications: Briefcase,
+  preferences: SlidersHorizontal,
+  "career-profile": UserRound,
+  recommended: null,
+};
 
 export async function PersonalPage({
   locale,
@@ -38,24 +52,35 @@ export async function PersonalPage({
     ["career-profile", t.careerProfile],
     ["recommended", t.recommended],
   ] as const;
-  const visible = sections.filter(
-    ([route]) => route !== "recommended" || recommendationsEnabled(),
-  );
+  const Icon = sectionIcons[section];
+  const descriptions =
+    locale === "he"
+      ? {
+          saved: "המשרות ששמרתם לעיון ולהמשך מעקב.",
+          applications: "עדכנו פרטים על מועמדויות שכבר הגשתם.",
+          preferences: "בחרו את סוגי המשרות ומקומות העבודה שמעניינים אתכם.",
+          "career-profile":
+            "נהלו את הניסיון והכישורים שאתם רוצים להביא לתפקיד הבא.",
+          recommended: undefined,
+        }
+      : {
+          saved:
+            "Revisit the opportunities you bookmarked and decide what to track.",
+          applications: "Manage the details of applications you’ve submitted.",
+          preferences:
+            "Choose the roles, locations, and working arrangements that suit you.",
+          "career-profile":
+            "Manage the experience and skills you want to bring to your next role.",
+          recommended: undefined,
+        };
   return (
     <Shell locale={locale} section={section}>
-      <div className="personal-workspace">
-        <nav className="admin-sections" aria-label={t.workspace}>
-          {visible.map(([route, label]) => (
-            <Link
-              key={route}
-              href={`/${locale}/${route}`}
-              aria-current={route === section ? "page" : undefined}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <h1>{sections.find(([route]) => route === section)?.[1]}</h1>
+      <div className="personal-workspace" data-personal-section={section}>
+        <ProductHeading
+          title={sections.find(([route]) => route === section)![1]}
+          description={descriptions[section]}
+          icon={Icon && <Icon size={24} />}
+        />
         {account.failed ? (
           <WorkspaceFailure locale={locale} href={`/${locale}/${section}`} />
         ) : (
@@ -107,7 +132,7 @@ export function VacancyHeading({
         </p>
       )}
       {job.availability !== "available" && job.title && (
-        <p className="tag">
+        <p className="tag" data-stage="closed">
           {job.availability === "closed"
             ? t.vacancyClosed
             : t.vacancyUnavailable}

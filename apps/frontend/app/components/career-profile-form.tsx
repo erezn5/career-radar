@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Briefcase, FileUp, Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import {
   categories,
@@ -336,12 +337,15 @@ export function CareerProfileForm({
     </p>
   );
   return (
-    <>
+    <div className="profile-studio">
       <section
-        className="card workspace-card"
+        className="card workspace-card profile-upload"
         aria-labelledby="cv-upload-title"
       >
-        <h2 id="cv-upload-title">{copy.upload}</h2>
+        <h2 className="form-panel-title" id="cv-upload-title">
+          <FileUp size={21} aria-hidden="true" />
+          {copy.upload}
+        </h2>
         <p>{copy.help}</p>
         <form className="workspace-form" onSubmit={extract}>
           <label className="field">
@@ -366,14 +370,18 @@ export function CareerProfileForm({
             </bdi>
           </p>
           <div>
-            <button className="button secondary" disabled={busy !== null}>
+            <button
+              type="submit"
+              className="button secondary"
+              disabled={busy !== null}
+            >
               {copy.extract}
             </button>
           </div>
         </form>
         {busy === "extract" && <p role="status">{copy.extracting}</p>}
         {draft && (
-          <div>
+          <div className="profile-review">
             <p role="status">
               {copy.review}
               {draft.incomplete && <> {copy.incomplete}</>}
@@ -419,10 +427,13 @@ export function CareerProfileForm({
         {noticeArea === "upload" && error}
       </section>
       <section
-        className="card workspace-card"
+        className="card workspace-card profile-editor"
         aria-labelledby="profile-edit-title"
       >
-        <h2 id="profile-edit-title">{copy.edit}</h2>
+        <h2 className="form-panel-title" id="profile-edit-title">
+          <Briefcase size={21} aria-hidden="true" />
+          {copy.edit}
+        </h2>
         <form onSubmit={save} className="workspace-form">
           <fieldset className="profile-edit" disabled={busy !== null}>
             <h3>{copy.roles}</h3>
@@ -453,6 +464,7 @@ export function CareerProfileForm({
                   setRoles([...roles, { ...emptyRole, key: nextKey.current++ }])
                 }
               >
+                <Plus size={17} aria-hidden="true" />
                 {copy.addRole}
               </button>
             </div>
@@ -551,7 +563,7 @@ export function CareerProfileForm({
               </div>
             </details>
             <div>
-              <button className="button primary">
+              <button type="submit" className="button primary">
                 {busy === "save" ? t.workspaceSaving : copy.save}
               </button>
             </div>
@@ -595,6 +607,6 @@ export function CareerProfileForm({
           <Link href={`/${locale}/preferences`}>{t.preferences}</Link>
         </p>
       </section>
-    </>
+    </div>
   );
 }

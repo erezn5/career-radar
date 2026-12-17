@@ -58,15 +58,30 @@ async function load<T>(path: string, schema: z.ZodType<T>) {
   return schema.parse(await response.json());
 }
 
-export function loadSaved(offset = 0, postingIds?: string[]) {
+export function loadSaved(
+  offset = 0,
+  postingIds?: string[],
+  pipeline?: { term: string },
+) {
   const query = new URLSearchParams({ offset: String(offset) });
   postingIds?.forEach((id) => query.append("posting_id", id));
+  if (pipeline) {
+    query.set("q", pipeline.term);
+    query.set("exclude_tracked", "true");
+  }
   return load(`saved?${query}`, savedJobs);
 }
 
-export function loadApplications(offset: number, status?: ApplicationStatus) {
+export function loadApplications(
+  offset: number,
+  status?: ApplicationStatus | "closed",
+  term?: string,
+  posting?: string,
+) {
   const query = new URLSearchParams({ offset: String(offset) });
   if (status) query.set("status", status);
+  if (term) query.set("q", term);
+  if (posting) query.set("posting_id", posting);
   return load(`applications?${query}`, trackedApplications);
 }
 

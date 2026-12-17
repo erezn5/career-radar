@@ -1,0 +1,938 @@
+{
+  "findings": [
+    {
+      "name": "desktop-dashboard-en-light",
+      "width": 1440,
+      "docWidth": 1440,
+      "theme": "light dark",
+      "hero": {
+        "y": 91,
+        "w": 1149,
+        "h": 223
+      },
+      "violations": []
+    },
+    {
+      "name": "desktop-pipeline-en-light",
+      "width": 1440,
+      "docWidth": 1440,
+      "theme": "light dark",
+      "board": {
+        "y": 302,
+        "w": 1149,
+        "h": 488
+      },
+      "lane": {
+        "y": 304,
+        "w": 222,
+        "h": 400
+      },
+      "violations": []
+    },
+    {
+      "name": "desktop-pipeline-list-en-light",
+      "width": 1440,
+      "docWidth": 1440,
+      "theme": "light dark",
+      "violations": []
+    },
+    {
+      "name": "desktop-dashboard-en-dark",
+      "width": 1440,
+      "docWidth": 1440,
+      "theme": "light dark",
+      "hero": {
+        "y": 91,
+        "w": 1149,
+        "h": 223
+      },
+      "violations": []
+    },
+    {
+      "name": "desktop-pipeline-he-dark",
+      "width": 1440,
+      "docWidth": 1440,
+      "theme": "light dark",
+      "board": {
+        "y": 302,
+        "w": 1149,
+        "h": 488
+      },
+      "lane": {
+        "y": 304,
+        "w": 222,
+        "h": 400
+      },
+      "violations": []
+    },
+    {
+      "name": "mobile-dashboard-en-light",
+      "width": 390,
+      "docWidth": 390,
+      "theme": "light dark",
+      "hero": {
+        "y": 82,
+        "w": 358,
+        "h": 182
+      },
+      "violations": []
+    },
+    {
+      "name": "mobile-pipeline-en-light",
+      "width": 390,
+      "docWidth": 390,
+      "theme": "light dark",
+      "board": {
+        "y": 273,
+        "w": 374,
+        "h": 488
+      },
+      "lane": {
+        "y": 275,
+        "w": 289,
+        "h": 400
+      },
+      "violations": []
+    },
+    {
+      "name": "mobile-dashboard-he-dark",
+      "width": 390,
+      "docWidth": 390,
+      "theme": "light dark",
+      "hero": {
+        "y": 82,
+        "w": 358,
+        "h": 182
+      },
+      "violations": []
+    },
+    {
+      "name": "mobile-pipeline-he-dark",
+      "width": 390,
+      "docWidth": 390,
+      "theme": "light dark",
+      "board": {
+        "y": 274,
+        "w": 374,
+        "h": 488
+      },
+      "lane": {
+        "y": 276,
+        "w": 289,
+        "h": 400
+      },
+      "violations": []
+    },
+    {
+      "name": "mobile-pipeline-list-he-dark",
+      "width": 390,
+      "docWidth": 390,
+      "theme": "light dark",
+      "violations": []
+    },
+    {
+      "name": "compact-pipeline-he-dark",
+      "width": 320,
+      "docWidth": 320,
+      "theme": "light dark",
+      "board": {
+        "y": 287,
+        "w": 304,
+        "h": 488
+      },
+      "lane": {
+        "y": 289,
+        "w": 240,
+        "h": 400
+      },
+      "violations": []
+    },
+    {
+      "name": "tablet-pipeline-he-light",
+      "width": 820,
+      "docWidth": 820,
+      "theme": "light dark",
+      "board": {
+        "y": 343,
+        "w": 804,
+        "h": 488
+      },
+      "lane": {
+        "y": 345,
+        "w": 320,
+        "h": 400
+      },
+      "violations": []
+    }
+  ],
+  "contrast": [
+    {
+      "theme": "light",
+      "pairs": [
+        {
+          "foreground": "--text",
+          "background": "--bg",
+          "colors": [
+            [
+              16,
+              26,
+              53
+            ],
+            [
+              245,
+              247,
+              252
+            ]
+          ],
+          "ratio": 16.043637353213068,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--text",
+          "background": "--surface",
+          "colors": [
+            [
+              16,
+              26,
+              53
+            ],
+            [
+              255,
+              255,
+              255
+            ]
+          ],
+          "ratio": 17.196230081456267,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--bg",
+          "colors": [
+            [
+              72,
+              88,
+              118
+            ],
+            [
+              245,
+              247,
+              252
+            ]
+          ],
+          "ratio": 6.679927918573079,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--surface",
+          "colors": [
+            [
+              72,
+              88,
+              118
+            ],
+            [
+              255,
+              255,
+              255
+            ]
+          ],
+          "ratio": 7.1598213601057825,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--surface-subtle",
+          "colors": [
+            [
+              72,
+              88,
+              118
+            ],
+            [
+              239,
+              243,
+              252
+            ]
+          ],
+          "ratio": 6.442487825408799,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--brand",
+          "background": "--accent-bg",
+          "colors": [
+            [
+              69,
+              59,
+              209
+            ],
+            [
+              235,
+              234,
+              255
+            ]
+          ],
+          "ratio": 6.3392454631433495,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--blue",
+          "background": "--blue-bg",
+          "colors": [
+            [
+              35,
+              83,
+              196
+            ],
+            [
+              232,
+              241,
+              255
+            ]
+          ],
+          "ratio": 5.942704515812263,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--cyan",
+          "background": "--cyan-bg",
+          "colors": [
+            [
+              5,
+              105,
+              128
+            ],
+            [
+              228,
+              247,
+              252
+            ]
+          ],
+          "ratio": 5.693314489885233,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--violet",
+          "background": "--violet-bg",
+          "colors": [
+            [
+              112,
+              51,
+              182
+            ],
+            [
+              243,
+              234,
+              255
+            ]
+          ],
+          "ratio": 6.351065287899904,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--emerald",
+          "background": "--emerald-bg",
+          "colors": [
+            [
+              8,
+              115,
+              81
+            ],
+            [
+              224,
+              248,
+              236
+            ]
+          ],
+          "ratio": 5.251427909837949,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--amber",
+          "background": "--amber-bg",
+          "colors": [
+            [
+              134,
+              80,
+              4
+            ],
+            [
+              255,
+              241,
+              213
+            ]
+          ],
+          "ratio": 5.942341935051559,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--danger",
+          "background": "--danger-bg",
+          "colors": [
+            [
+              169,
+              42,
+              80
+            ],
+            [
+              255,
+              234,
+              240
+            ]
+          ],
+          "ratio": 5.832555043112591,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--rail-muted",
+          "background": "--rail",
+          "colors": [
+            [
+              196,
+              206,
+              231
+            ],
+            [
+              16,
+              25,
+              45
+            ]
+          ],
+          "ratio": 11.117465875813162,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--rail-text",
+          "background": "--rail-active",
+          "colors": [
+            [
+              246,
+              246,
+              255
+            ],
+            [
+              41,
+              57,
+              87
+            ]
+          ],
+          "ratio": 10.755734790678599,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--action-text",
+          "background": "#3c32c9",
+          "colors": [
+            [
+              255,
+              255,
+              255
+            ],
+            [
+              60,
+              50,
+              201
+            ]
+          ],
+          "ratio": 8.427704110036407,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--action-text",
+          "background": "#5145df",
+          "colors": [
+            [
+              255,
+              255,
+              255
+            ],
+            [
+              81,
+              69,
+              223
+            ]
+          ],
+          "ratio": 6.428589563096993,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#075197",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              7,
+              81,
+              151
+            ]
+          ],
+          "ratio": 7.309533210906935,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#1239a5",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              18,
+              57,
+              165
+            ]
+          ],
+          "ratio": 8.933379291171917,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#5429b4",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              84,
+              41,
+              180
+            ]
+          ],
+          "ratio": 8.178288141953118,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--focus-ring",
+          "background": "--surface",
+          "colors": [
+            [
+              85,
+              71,
+              237
+            ],
+            [
+              255,
+              255,
+              255
+            ]
+          ],
+          "ratio": 5.982157455206342,
+          "minimum": 3
+        },
+        {
+          "foreground": "--focus-ring",
+          "background": "--bg",
+          "colors": [
+            [
+              85,
+              71,
+              237
+            ],
+            [
+              245,
+              247,
+              252
+            ]
+          ],
+          "ratio": 5.581197992032378,
+          "minimum": 3
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "pairs": [
+        {
+          "foreground": "--text",
+          "background": "--bg",
+          "colors": [
+            [
+              242,
+              244,
+              255
+            ],
+            [
+              16,
+              21,
+              38
+            ]
+          ],
+          "ratio": 16.555735576934385,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--text",
+          "background": "--surface",
+          "colors": [
+            [
+              242,
+              244,
+              255
+            ],
+            [
+              25,
+              31,
+              52
+            ]
+          ],
+          "ratio": 14.888092252300932,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--bg",
+          "colors": [
+            [
+              190,
+              201,
+              227
+            ],
+            [
+              16,
+              21,
+              38
+            ]
+          ],
+          "ratio": 10.933595366243635,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--surface",
+          "colors": [
+            [
+              190,
+              201,
+              227
+            ],
+            [
+              25,
+              31,
+              52
+            ]
+          ],
+          "ratio": 9.832264818770872,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--muted",
+          "background": "--surface-subtle",
+          "colors": [
+            [
+              190,
+              201,
+              227
+            ],
+            [
+              34,
+              43,
+              68
+            ]
+          ],
+          "ratio": 8.452221916447778,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--brand",
+          "background": "--accent-bg",
+          "colors": [
+            [
+              183,
+              179,
+              255
+            ],
+            [
+              51,
+              48,
+              98
+            ]
+          ],
+          "ratio": 6.2678475639955264,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--blue",
+          "background": "--blue-bg",
+          "colors": [
+            [
+              169,
+              198,
+              255
+            ],
+            [
+              34,
+              55,
+              101
+            ]
+          ],
+          "ratio": 6.7735120256186985,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--cyan",
+          "background": "--cyan-bg",
+          "colors": [
+            [
+              128,
+              228,
+              241
+            ],
+            [
+              22,
+              61,
+              76
+            ]
+          ],
+          "ratio": 7.91007287916965,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--violet",
+          "background": "--violet-bg",
+          "colors": [
+            [
+              223,
+              188,
+              255
+            ],
+            [
+              65,
+              45,
+              101
+            ]
+          ],
+          "ratio": 7.144649341991951,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--emerald",
+          "background": "--emerald-bg",
+          "colors": [
+            [
+              140,
+              229,
+              193
+            ],
+            [
+              25,
+              69,
+              55
+            ]
+          ],
+          "ratio": 7.235457335465092,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--amber",
+          "background": "--amber-bg",
+          "colors": [
+            [
+              255,
+              207,
+              129
+            ],
+            [
+              73,
+              55,
+              35
+            ]
+          ],
+          "ratio": 7.817595978984623,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--danger",
+          "background": "--danger-bg",
+          "colors": [
+            [
+              255,
+              183,
+              203
+            ],
+            [
+              80,
+              43,
+              69
+            ]
+          ],
+          "ratio": 7.270620362030055,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--rail-muted",
+          "background": "--rail",
+          "colors": [
+            [
+              196,
+              206,
+              231
+            ],
+            [
+              16,
+              25,
+              45
+            ]
+          ],
+          "ratio": 11.117465875813162,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--rail-text",
+          "background": "--rail-active",
+          "colors": [
+            [
+              246,
+              246,
+              255
+            ],
+            [
+              41,
+              57,
+              87
+            ]
+          ],
+          "ratio": 10.755734790678599,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--action-text",
+          "background": "#3c32c9",
+          "colors": [
+            [
+              255,
+              255,
+              255
+            ],
+            [
+              60,
+              50,
+              201
+            ]
+          ],
+          "ratio": 8.427704110036407,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--action-text",
+          "background": "#5145df",
+          "colors": [
+            [
+              255,
+              255,
+              255
+            ],
+            [
+              81,
+              69,
+              223
+            ]
+          ],
+          "ratio": 6.428589563096993,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#075197",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              7,
+              81,
+              151
+            ]
+          ],
+          "ratio": 7.309533210906935,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#1239a5",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              18,
+              57,
+              165
+            ]
+          ],
+          "ratio": 8.933379291171917,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--hero-copy",
+          "background": "#5429b4",
+          "colors": [
+            [
+              241,
+              245,
+              255
+            ],
+            [
+              84,
+              41,
+              180
+            ]
+          ],
+          "ratio": 8.178288141953118,
+          "minimum": 4.5
+        },
+        {
+          "foreground": "--focus-ring",
+          "background": "--surface",
+          "colors": [
+            [
+              185,
+              173,
+              255
+            ],
+            [
+              25,
+              31,
+              52
+            ]
+          ],
+          "ratio": 8.14683046162807,
+          "minimum": 3
+        },
+        {
+          "foreground": "--focus-ring",
+          "background": "--bg",
+          "colors": [
+            [
+              185,
+              173,
+              255
+            ],
+            [
+              16,
+              21,
+              38
+            ]
+          ],
+          "ratio": 9.059372324347576,
+          "minimum": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "persistedDrag": true
+}

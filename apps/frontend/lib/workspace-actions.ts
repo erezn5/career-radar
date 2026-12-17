@@ -3,13 +3,47 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
-import { applicationInput, candidatePreferences } from "./contracts";
+import {
+  applicationInput,
+  applicationStatuses,
+  candidatePreferences,
+} from "./contracts";
 import { workspaceRequest } from "./workspace";
 
 type Mutation =
   "save" | "remove" | "remove-opportunity" | "apply" | "edit" | "preferences";
 export type WorkspaceActionState =
   "idle" | "success" | "failed" | "invalid" | "expired" | "duplicate";
+
+export async function moveApplication(
+  postingId: string,
+  previousStatus: unknown,
+  status: unknown,
+): Promise<WorkspaceActionState> {
+  const origin = (await headers()).get("origin");
+  const payload = z
+    .object({
+      status: z.enum(applicationStatuses),
+      previous_status: z.enum(applicationStatuses),
+    })
+    .safeParse({ status, previous_status: previousStatus });
+  if (!origin || !payload.success || !z.uuid().safeParse(postingId).success)
+    return "invalid";
+  try {
+    const response = await workspaceRequest(`applications/${postingId}`, {
+      method: "PATCH",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(payload.data),
+    });
+    if (response.status === 401) return "expired";
+    if (response.status === 409) return "duplicate";
+    if (!response.ok) return "failed";
+  } catch {
+    return "failed";
+  }
+  refresh();
+  return "success";
+}
 
 export async function changeWorkspace(
   mutation: Mutation,

@@ -395,8 +395,17 @@ def create_app(
         owner: WorkspaceOwner,
         posting_id: Annotated[list[UUID] | None, Query(max_length=50)] = None,
         offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+        q: Annotated[str, Query(max_length=120)] = "",
+        exclude_tracked: bool = False,
     ) -> WorkspacePage[workspace.SavedVacancy]:
-        rows = await workspace.list_saves(session, owner, posting_id or [], offset)
+        rows = await workspace.list_saves(
+            session,
+            owner,
+            posting_id or [],
+            offset,
+            term=q.strip(),
+            exclude_tracked=exclude_tracked,
+        )
         return WorkspacePage(items=rows[:50], has_more=len(rows) > 50)
 
     @personal.put("/saved/{posting_id}")
@@ -416,10 +425,14 @@ def create_app(
     async def applications(
         session: Session,
         owner: WorkspaceOwner,
-        status: workspace.ApplicationStatus | None = None,
+        status: workspace.ApplicationFilter | None = None,
         offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+        q: Annotated[str, Query(max_length=120)] = "",
+        posting_id: UUID | None = None,
     ) -> WorkspacePage[workspace.Application]:
-        rows = await workspace.list_applications(session, owner, status, offset)
+        rows = await workspace.list_applications(
+            session, owner, status, offset, term=q.strip(), posting_id=posting_id
+        )
         return WorkspacePage(items=rows[:50], has_more=len(rows) > 50)
 
     @personal.post("/applications/{posting_id}", status_code=201)
@@ -440,6 +453,16 @@ def create_app(
         values: workspace.ApplicationInput,
     ) -> Response:
         await workspace.edit_application(session, owner, posting_id, values)
+        return Response(status_code=204)
+
+    @personal.patch("/applications/{posting_id}", status_code=204)
+    async def move_application(
+        session: Session,
+        owner: WorkspaceOwner,
+        posting_id: UUID,
+        values: workspace.ApplicationStage,
+    ) -> Response:
+        await workspace.move_application(session, owner, posting_id, values)
         return Response(status_code=204)
 
     @personal.get("/preferences")

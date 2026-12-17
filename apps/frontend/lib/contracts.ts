@@ -112,6 +112,8 @@ export const adminOverview = z.object({
   last_complete_collection_at: nullableDate,
   stale_enabled_sources: z.number().int(),
   outstanding_anomalies: z.number().int(),
+  window_discoveries: z.number().int().optional(),
+  window_closures: z.number().int().optional(),
   recent_runs: z.array(
     z.object({
       id: z.uuid(),
@@ -230,6 +232,7 @@ const vacancy = z.object({
   canonical_id: z.uuid().nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
+  locations: z.array(z.string()).default([]),
   availability: z.enum(["available", "closed", "unavailable"]),
 });
 const savedVacancy = vacancy.extend({ saved_at: dates });

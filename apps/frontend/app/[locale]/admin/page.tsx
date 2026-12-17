@@ -7,9 +7,25 @@ import {
   PreviewError,
 } from "../../../lib/data";
 import type { Locale } from "../../../lib/search";
-import { providers } from "../../../lib/contracts";
+import {
+  providers,
+  type AdminHealth,
+  type AdminOverview,
+} from "../../../lib/contracts";
 import { headers } from "next/headers";
 import Link from "next/link";
+import {
+  Activity,
+  Briefcase,
+  Check,
+  Layers,
+  ShieldCheck,
+  TrendingUp,
+  TriangleAlert,
+} from "lucide-react";
+import type { CSSProperties } from "react";
+import { CompanyMark } from "../../components/company-mark";
+import { ProductHeading } from "../../components/product-heading";
 
 export const dynamic = "force-dynamic";
 const pageSize = 25;
@@ -96,6 +112,315 @@ function Pager({
   );
 }
 
+const operationsCopy = {
+  en: {
+    readiness: "System readiness",
+    sourceHealth: "Source health",
+    fresh: "Enabled · within freshness window",
+    stale: "Enabled · stale",
+    paused: "Disabled",
+    noSources: "No sources are registered.",
+    history: "View run history",
+    scope: "Latest completed attempt per source in the recent runs shown.",
+    activity: "Job activity · last 7 days",
+    latestSources: "Recent source issues",
+    noSourceIssues:
+      "No failed, partial, or anomalous outcomes among the latest source attempts shown.",
+    discoveries: "Discoveries",
+    closures: "Closures",
+    detail: "Metric details",
+    outcomes: {
+      failed: "Failed",
+      partial: "Partial snapshot",
+      anomalous: "Anomaly",
+    },
+  },
+  he: {
+    readiness: "כשירות המערכת",
+    sourceHealth: "מצב המקורות",
+    fresh: "פעילים · בטווח העדכניות",
+    stale: "פעילים · לא עדכניים",
+    paused: "מושבתים",
+    noSources: "לא נרשמו מקורות.",
+    history: "להיסטוריית האיסוף",
+    scope: "הניסיון האחרון שהסתיים לכל מקור ברשימת ההרצות האחרונות.",
+    activity: "פעילות משרות · 7 ימים אחרונים",
+    latestSources: "בעיות אחרונות במקורות",
+    noSourceIssues:
+      "בין ניסיונות האיסוף האחרונים המוצגים לא נמצאו כשל, איסוף חלקי או חריגה.",
+    discoveries: "משרות שהתגלו",
+    closures: "משרות שנסגרו",
+    detail: "הגדרות מדדים",
+    outcomes: { failed: "נכשל", partial: "איסוף חלקי", anomalous: "חריגה" },
+  },
+};
+
+function OperationsBrief({
+  locale,
+  overview,
+  health,
+  companyNames,
+}: {
+  locale: Locale;
+  overview: AdminOverview;
+  health: AdminHealth;
+  companyNames: ReadonlyMap<string, string>;
+}) {
+  const copy = operationsCopy[locale];
+  const t = strings(locale);
+  const latest = new Map<string, AdminOverview["recent_runs"][number]>();
+  for (const run of overview.recent_runs) {
+    if (!latest.has(run.source_id) && run.status !== "running")
+      latest.set(run.source_id, run);
+  }
+  const issues = [...latest.values()].filter(
+    ({ status }) =>
+      status === "failed" || status === "partial" || status === "anomalous",
+  );
+  const root = `/${locale}/admin`;
+  const stats = [
+    {
+      label: t.enabledSources,
+      value: integer(locale, overview.enabled_sources),
+      icon: Layers,
+      tone: "blue",
+      href: `${root}?enabled=true#sources`,
+    },
+    {
+      label: t.activeJobs,
+      value: integer(locale, overview.active_jobs),
+      icon: Briefcase,
+      tone: "violet",
+      href: "#metrics",
+    },
+    {
+      label: t.sevenDaySuccess,
+      value: rate(locale, overview.success_rate),
+      icon: TrendingUp,
+      tone: "cyan",
+      href: "#runs",
+    },
+    {
+      label: t.anomaliesCount,
+      value: integer(locale, overview.outstanding_anomalies),
+      icon: TriangleAlert,
+      tone: "amber",
+      href: "#anomalies",
+    },
+  ] as const;
+  const activity = [
+    {
+      label: copy.discoveries,
+      value: overview.window_discoveries,
+      tone: "blue",
+    },
+    { label: copy.closures, value: overview.window_closures, tone: "violet" },
+  ];
+  const activityMax = Math.max(1, ...activity.map(({ value }) => value ?? 0));
+  const fresh = overview.enabled_sources - overview.stale_enabled_sources;
+  const total = overview.registered_sources;
+  const sourceHealth = [
+    { label: copy.fresh, value: fresh, tone: "emerald" },
+    { label: copy.stale, value: overview.stale_enabled_sources, tone: "amber" },
+    {
+      label: copy.paused,
+      value: total - overview.enabled_sources,
+      tone: "cyan",
+    },
+  ];
+  return (
+    <div className="operations-summary">
+      <section
+        className="card operations-readiness"
+        aria-labelledby="readiness-title"
+      >
+        <h2 id="readiness-title">
+          <Activity size={22} aria-hidden="true" />
+          {copy.readiness}
+        </h2>
+        <span className="operational-tag" data-tone="emerald">
+          <Check size={14} aria-hidden="true" />
+          {t.apiHealth} · {t.available}
+        </span>
+        <span className="operational-tag" data-tone="emerald">
+          <Check size={14} aria-hidden="true" />
+          {t.databaseHealth} · {t.ready}
+        </span>
+        <a href="#health">
+          {t.freshness} ·{" "}
+          <bdi>{date(locale, health.last_complete_collection_at)}</bdi>
+        </a>
+      </section>
+      <div className="operations-kpis">
+        {stats.map(({ label, value, icon: Icon, tone, href }) => (
+          <a
+            key={label}
+            href={href}
+            className="card operations-kpi"
+            data-tone={tone}
+          >
+            <span className="operations-icon">
+              <Icon size={21} aria-hidden="true" />
+            </span>
+            <span>
+              {label}
+              <strong>
+                <bdi>{value}</bdi>
+              </strong>
+            </span>
+          </a>
+        ))}
+      </div>
+      <div className="operations-summaries">
+        <section
+          className="card operations-panel"
+          aria-labelledby="activity-title"
+        >
+          <h2 id="activity-title">
+            <TrendingUp size={21} aria-hidden="true" />
+            {copy.activity}
+          </h2>
+          <dl className="operations-activity">
+            {activity.map(({ label, value, tone }) => (
+              <div key={label} data-tone={tone}>
+                <dt>{label}</dt>
+                <dd>
+                  <bdi>
+                    {value === undefined ? "—" : integer(locale, value)}
+                  </bdi>
+                </dd>
+                {value !== undefined && (
+                  <div aria-hidden="true" className="operations-bar">
+                    <i style={{ width: `${(100 * value) / activityMax}%` }} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section
+          className="card operations-panel"
+          aria-labelledby="source-health-title"
+        >
+          <h2 id="source-health-title">
+            <ShieldCheck size={21} aria-hidden="true" />
+            {copy.sourceHealth}
+          </h2>
+          {total > 0 ? (
+            <div className="operations-health-layout">
+              <div
+                className="operations-health-ring"
+                style={
+                  {
+                    "--fresh-stop": `${(100 * fresh) / total}%`,
+                    "--enabled-stop": `${(100 * overview.enabled_sources) / total}%`,
+                  } as CSSProperties
+                }
+              >
+                <strong>
+                  <bdi>{integer(locale, total)}</bdi>
+                </strong>
+                <span>{t.registeredSources}</span>
+              </div>
+              <dl className="operations-health-legend">
+                {sourceHealth.map(({ label, value, tone }) => (
+                  <div key={tone} data-tone={tone}>
+                    <dt>
+                      <i aria-hidden="true" />
+                      {label}
+                    </dt>
+                    <dd>
+                      <bdi>{integer(locale, value)}</bdi>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <p className="muted">{copy.noSources}</p>
+          )}
+        </section>
+      </div>
+      <section
+        className="card operations-panel"
+        aria-labelledby="source-issues-title"
+      >
+        <h2 id="source-issues-title">
+          <TriangleAlert size={21} aria-hidden="true" />
+          {copy.latestSources}
+        </h2>
+        <p className="muted">{copy.scope}</p>
+        {issues.length ? (
+          <div
+            className="table-scroll operations-issues"
+            tabIndex={0}
+            role="region"
+            aria-labelledby="source-issues-title"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t.company}</th>
+                  <th scope="col">{t.runStatus}</th>
+                  <th scope="col">{t.lastAttempt}</th>
+                  <th scope="col">{t.adminRuns}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {issues.map((run) => {
+                  const params = new URLSearchParams({
+                    company: run.company_slug,
+                    provider: run.provider,
+                    status: run.status,
+                  });
+                  const outcome = run.status as keyof typeof copy.outcomes;
+                  const name =
+                    companyNames.get(run.company_slug) ?? run.company_slug;
+                  return (
+                    <tr key={run.id}>
+                      <th scope="row">
+                        <div className="operations-company">
+                          <CompanyMark company={name} />
+                          <span>
+                            <bdi>{name}</bdi>
+                            <small>
+                              <bdi>{run.provider}</bdi>
+                            </small>
+                          </span>
+                        </div>
+                      </th>
+                      <td>
+                        <span
+                          className="operational-tag"
+                          data-tone={outcome === "failed" ? "danger" : "amber"}
+                        >
+                          {copy.outcomes[outcome]}
+                        </span>
+                      </td>
+                      <td>
+                        <time dateTime={run.started_at}>
+                          <bdi>{date(locale, run.started_at)}</bdi>
+                        </time>
+                      </td>
+                      <td>
+                        <Link href={`${root}?${params}#runs`}>
+                          {copy.history}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">{copy.noSourceIssues}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 async function AdminContent({
   locale,
   offset,
@@ -161,25 +486,17 @@ async function AdminContent({
 
   return (
     <>
-      <p className="dataset-note">{t.syntheticAdmin}</p>
-      <nav className="admin-sections" aria-label={t.adminNavigation}>
-        {[
-          ["overview", t.adminOverview],
-          ["companies", t.adminCompanies],
-          ["sources", t.adminSources],
-          ["runs", t.adminRuns],
-          ["quality", t.adminQuality],
-          ["anomalies", t.adminAnomalies],
-          ["health", t.adminHealth],
-        ].map(([id, label]) => (
-          <a key={id} href={`#${id}`}>
-            {label}
-          </a>
-        ))}
-      </nav>
+      <OperationsBrief
+        locale={locale}
+        overview={overview}
+        health={health}
+        companyNames={
+          new Map(companies.items.map(({ slug, name }) => [slug, name]))
+        }
+      />
 
       <section
-        id="overview"
+        id="metrics"
         className="admin-section"
         aria-labelledby="admin-overview-title"
       >
@@ -189,29 +506,20 @@ async function AdminContent({
             {t.attempts}: {integer(locale, overview.attempts)}
           </span>
         </div>
-        <dl className="metric-grid admin-metrics">
-          {metrics.map(([label, value]) => (
-            <div className="card metric" key={label}>
-              <dt>{label}</dt>
-              <dd>
-                {typeof value === "number" ? integer(locale, value) : value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="dataset-note">
-          {t.sevenDaySuccess}: {integer(locale, overview.successful_attempts)} /{" "}
-          {integer(locale, overview.attempts)}. {t.sevenDayFailure}:{" "}
-          {integer(locale, overview.unsuccessful_attempts)} /{" "}
-          {integer(locale, overview.attempts)}. The denominator is terminal
-          collection attempts in the previous seven days, excluding superseded
-          and abandoned runs.
-        </p>
-        <p className="dataset-note">{t.adminMetricDefinitions}</p>
-        <p>
-          {t.freshness}:{" "}
-          <time>{date(locale, overview.last_complete_collection_at)}</time>
-        </p>
+        <details className="card ops-metric-details">
+          <summary>{operationsCopy[locale].detail}</summary>
+          <dl className="ops-detail-values">
+            {metrics.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {typeof value === "number" ? integer(locale, value) : value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="muted">{t.adminMetricDefinitions}</p>
+        </details>
       </section>
 
       <section
@@ -707,17 +1015,15 @@ export default async function Page({
   }
   return (
     <Shell locale={locale} section="admin">
-      <header className="page-heading">
-        <p className="eyebrow">{t.admin}</p>
-        <h1>{t.adminTitle}</h1>
-        <p>{t.adminIntro}</p>
-      </header>
-      <AdminContent
-        locale={locale}
-        offset={offset}
-        filters={filters}
-        localRequest={localRequest}
-      />
+      <div className="operations-page" id="overview">
+        <ProductHeading title={t.adminTitle} description={t.syntheticAdmin} />
+        <AdminContent
+          locale={locale}
+          offset={offset}
+          filters={filters}
+          localRequest={localRequest}
+        />
+      </div>
     </Shell>
   );
 }
