@@ -1,16 +1,43 @@
 "use client";
 
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  Bookmark,
+  CalendarDays,
+  CircleCheck,
+  CircleX,
+  Ellipsis,
+  Flag,
+  MessageSquare,
+  Plus,
+  Send,
+  Sparkles,
+  UsersRound,
+} from "lucide-react";
 import Link from "next/link";
+import { CompanyMark } from "./company-mark";
 import {
   useEffect,
   useRef,
+  useOptimistic,
   useState,
   useTransition,
-  type DragEvent,
+  type ReactNode,
   type FormEvent,
 } from "react";
 import type {
   ApplicationInput,
+  ApplicationStatus,
   SavedVacancy,
   Vacancy,
 } from "../../lib/contracts";
@@ -30,7 +57,6 @@ import {
 
 type Card = SavedVacancy | (Vacancy & ApplicationInput);
 type Move = { card: Card };
-const dragType = "application/x-careerradar-posting";
 
 function cardStage(card: Card): Stage {
   return "status" in card ? applicationStage(card.status) : "saved";
@@ -70,6 +96,17 @@ function MoveDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (
+      submitter instanceof HTMLButtonElement &&
+      submitter.formMethod === "dialog"
+    ) {
+      if (!pending) {
+        dialog.current?.close();
+        onCancel();
+      }
+      return;
+    }
     onSave(new FormData(event.currentTarget));
   }
 
@@ -78,6 +115,7 @@ function MoveDialog({
       ref={dialog}
       className="pipeline-dialog"
       aria-labelledby="pipeline-dialog-heading"
+      onClose={onCancel}
       onCancel={(event) => {
         event.preventDefault();
         if (!pending) onCancel();
@@ -121,8 +159,9 @@ function MoveDialog({
           </button>
           <button
             className="button secondary"
-            type="button"
-            onClick={onCancel}
+            type="submit"
+            formMethod="dialog"
+            formNoValidate
             disabled={pending}
           >
             {copy.cancel}
@@ -133,6 +172,133 @@ function MoveDialog({
   );
 }
 
+const laneIcons = {
+  saved: Bookmark,
+  applied: Send,
+  interview: UsersRound,
+  offer: Flag,
+  closed: CircleX,
+};
+
+function CardTitle({
+  card,
+  locale,
+  preview = false,
+}: {
+  card: Card;
+  locale: Locale;
+  preview?: boolean;
+}) {
+  const t = strings(locale);
+  const title = card.title ?? t.vacancyUnavailable;
+  return (
+    <div className="pipeline-identity">
+      <CompanyMark company={card.company} />
+      <div>
+        <h3>
+          {card.availability === "available" && !preview ? (
+            <Link
+              href={jobsLink(locale, {}, card.posting_id) + "#details"}
+              draggable={false}
+            >
+              <bdi>{title}</bdi>
+            </Link>
+          ) : (
+            <bdi>{title}</bdi>
+          )}
+        </h3>
+        {card.company && (
+          <p>
+            <bdi>{card.company}</bdi>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CardActions({
+  card,
+  locale,
+  pending,
+  onMove,
+}: {
+  card: Card;
+  locale: Locale;
+  pending: boolean;
+  onMove: (card: Card, stage: Stage) => void;
+}) {
+  const copy = pipelineCopy(locale);
+  const t = strings(locale);
+  const destinations = moves(card);
+  if (!destinations.length && !("status" in card)) return null;
+  return (
+    <details
+      className="pipeline-card-menu"
+      data-card-menu
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}
+    >
+      <summary aria-label={copy.move} title={copy.move}>
+        <Ellipsis size={20} aria-hidden="true" />
+      </summary>
+      <div className="pipeline-menu-panel">
+        {destinations.length > 0 && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const selection = new FormData(event.currentTarget).get("stage");
+              const stage = destinations.find((value) => value === selection);
+              if (stage) onMove(card, stage);
+            }}
+          >
+            <label className="field">
+              {copy.destination}
+              <select
+                name="stage"
+                required
+                defaultValue={destinations[0]}
+                disabled={pending}
+              >
+                {destinations.map((stage) => (
+                  <option value={stage} key={stage}>
+                    {copy.stages[stage]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="button secondary"
+              type="submit"
+              disabled={pending}
+            >
+              {copy.change}
+            </button>
+          </form>
+        )}
+        {"status" in card && (
+          <Link href={`/${locale}/applications?edit=${card.posting_id}`}>
+            {copy.edit}
+          </Link>
+        )}
+        {"status" in card && card.notes && (
+          <details className="pipeline-note">
+            <summary>{t.applicationNotes}</summary>
+            <p className="application-note" dir="auto">
+              {card.notes}
+            </p>
+          </details>
+        )}
+      </div>
+    </details>
+  );
+}
+
 function PipelineCard({
   card,
   locale,
@@ -140,8 +306,6 @@ function PipelineCard({
   view,
   pending,
   onMove,
-  onDrag,
-  onDragEnd,
 }: {
   card: Card;
   locale: Locale;
@@ -149,128 +313,137 @@ function PipelineCard({
   view: "board" | "list";
   pending: boolean;
   onMove: (card: Card, stage: Stage) => void;
-  onDrag: (event: DragEvent, card: Card) => void;
-  onDragEnd: () => void;
 }) {
   const copy = pipelineCopy(locale);
   const t = strings(locale);
   const tracked = "status" in card;
+  const stage = cardStage(card);
   const date = tracked ? card.applied_on : card.saved_at;
-  const title = card.title ?? t.vacancyUnavailable;
-  const destinations = moves(card);
+  const draggable = view === "board" && moves(card).length > 0;
+  const drag = useDraggable({
+    id: card.posting_id,
+    disabled: !draggable || pending,
+  });
+  const row = view === "list";
+  const startFromChrome = (target: EventTarget) =>
+    target instanceof Element &&
+    !target.closest(
+      "a, button, input, label, select, textarea, summary, [data-card-menu]",
+    );
 
   return (
-    <article className="pipeline-card card" data-posting={card.posting_id}>
-      <header className="pipeline-card-title">
-        <h3>
-          {card.availability === "available" ? (
-            <Link href={jobsLink(locale, {}, card.posting_id) + "#details"}>
-              <bdi>{title}</bdi>
-            </Link>
-          ) : (
-            <bdi>{title}</bdi>
-          )}
-        </h3>
-        {view === "board" && destinations.length > 0 && (
-          <span
-            className="pipeline-grip"
-            aria-hidden="true"
-            draggable={!pending}
-            title={copy.drag}
-            onDragStart={(event) => onDrag(event, card)}
-            onDragEnd={onDragEnd}
-          >
-            ⠿
-          </span>
-        )}
-      </header>
-      {card.company && (
-        <p className="pipeline-company">
-          <bdi>{card.company}</bdi>
-        </p>
-      )}
-      {card.locations.length > 0 && (
-        <p className="muted">
+    <article
+      ref={drag.setNodeRef}
+      className="pipeline-card card"
+      data-posting={card.posting_id}
+      data-draggable={draggable}
+      data-dragging={drag.isDragging}
+      onMouseDown={(event) => {
+        if (startFromChrome(event.target)) drag.listeners?.onMouseDown?.(event);
+      }}
+      onTouchStart={(event) => {
+        if (startFromChrome(event.target))
+          drag.listeners?.onTouchStart?.(event);
+      }}
+    >
+      <CardTitle card={card} locale={locale} />
+      {(row ||
+        card.locations.length > 0 ||
+        card.availability !== "available") && (
+        <div className="pipeline-location">
           <bdi>{card.locations.join(" · ")}</bdi>
-        </p>
+          {card.availability !== "available" && (
+            <span className="stage-chip" data-stage="closed">
+              {card.availability === "closed"
+                ? t.vacancyClosed
+                : t.vacancyUnavailable}
+            </span>
+          )}
+        </div>
       )}
-      <div className="pipeline-meta">
-        <time className="muted" dateTime={date}>
-          {tracked ? t.applicationDate : copy.savedDate}{" "}
+      {(row || stage === "closed") && (
+        <span className="stage-chip card-stage" data-stage={stage}>
+          {tracked ? t.applicationLabels[card.status] : copy.stages.saved}
+        </span>
+      )}
+      <div className="pipeline-card-date">
+        <CalendarDays size={14} aria-hidden="true" />
+        <time
+          dateTime={date}
+          aria-label={`${tracked ? t.applicationDate : copy.savedDate}: ${displayDate(locale, date)}`}
+        >
           <bdi>{displayDate(locale, date)}</bdi>
         </time>
-        {(view === "list" || cardStage(card) === "closed") && (
-          <span className="tag" data-stage={cardStage(card)}>
-            {tracked ? t.applicationLabels[card.status] : copy.stages.saved}
-          </span>
-        )}
-        {card.availability !== "available" && (
-          <span className="tag" data-stage="closed">
-            {card.availability === "closed"
-              ? t.vacancyClosed
-              : t.vacancyUnavailable}
-          </span>
-        )}
-        {score !== undefined && (
-          <span className="tag recommendation-score">
-            {copy.score} <bdi>{score}/100</bdi>
+        {tracked && card.notes && (
+          <span className="pipeline-note-icon" title={t.applicationNotes}>
+            <MessageSquare size={14} aria-hidden="true" />
+            <span className="sr-only">{t.applicationNotes}</span>
           </span>
         )}
       </div>
-      {tracked && card.notes && (
-        <details className="pipeline-note">
-          <summary>{t.applicationNotes}</summary>
-          <p className="application-note" dir="auto">
-            {card.notes}
-          </p>
-        </details>
+      {(score !== undefined || row) && (
+        <span className="pipeline-score">
+          {score === undefined ? (
+            "—"
+          ) : (
+            <>
+              <Sparkles size={13} aria-hidden="true" />
+              <bdi>{score}/100</bdi>
+              <span className="sr-only">{copy.score}</span>
+            </>
+          )}
+        </span>
       )}
-      <div className="pipeline-card-actions">
-        {destinations.length > 0 && (
-          <details>
-            <summary>{copy.move}</summary>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const stage = new FormData(event.currentTarget).get("stage");
-                const destination = destinations.find(
-                  (choice) => choice === stage,
-                );
-                if (destination) onMove(card, destination);
-              }}
-            >
-              <label className="field">
-                {copy.destination}
-                <select
-                  name="stage"
-                  required
-                  defaultValue={destinations[0]}
-                  disabled={pending}
-                >
-                  {destinations.map((stage) => (
-                    <option key={stage} value={stage}>
-                      {copy.stages[stage]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="button secondary"
-                type="submit"
-                disabled={pending}
-              >
-                {copy.change}
-              </button>
-            </form>
-          </details>
-        )}
-        {tracked && (
-          <Link href={`/${locale}/applications?edit=${card.posting_id}`}>
-            {copy.edit}
-          </Link>
-        )}
-      </div>
+      <CardActions
+        card={card}
+        locale={locale}
+        pending={pending}
+        onMove={onMove}
+      />
     </article>
+  );
+}
+
+function Lane({
+  stage,
+  count,
+  locale,
+  eligible,
+  active,
+  children,
+}: {
+  stage: Stage;
+  count: number;
+  locale: Locale;
+  eligible: boolean;
+  active: boolean;
+  children: ReactNode;
+}) {
+  const name = pipelineCopy(locale).stages[stage];
+  const Icon = laneIcons[stage];
+  const drop = useDroppable({ id: stage });
+  return (
+    <section
+      ref={drop.setNodeRef}
+      className="pipeline-column"
+      data-stage={stage}
+      data-target={active && eligible}
+      data-over={drop.isOver && active && eligible}
+      data-rejected={drop.isOver && active && !eligible}
+      aria-labelledby={`pipeline-${stage}`}
+    >
+      <header>
+        <div className="lane-label">
+          <Icon size={17} aria-hidden="true" />
+          <h2 id={`pipeline-${stage}`}>{name}</h2>
+        </div>
+        <span>{count}</span>
+      </header>
+      <div className="lane-content">{children}</div>
+      {active && eligible && drop.isOver && (
+        <div className="lane-drop-indicator" aria-hidden="true" />
+      )}
+    </section>
   );
 }
 
@@ -288,14 +461,33 @@ export function CareerPipeline({
   filter?: Stage;
 }) {
   const copy = pipelineCopy(locale);
-  const [pending, start] = useTransition();
-  const [confirmation, setConfirmation] = useState<Move>();
-  const [result, setResult] = useState<WorkspaceActionState>("idle");
-  const [dragged, setDragged] = useState<Card>();
-  const [over, setOver] = useState<Stage>();
-  const status = useRef<HTMLParagraphElement>(null);
   const t = strings(locale);
-  const shownStages = filter ? [filter] : stages;
+  const [pending, start] = useTransition();
+  const [confirmation, setConfirmation] = useState<Move | null>(null);
+  const [result, setResult] = useState<WorkspaceActionState | "blocked">(
+    "idle",
+  );
+  const [draggedId, setDraggedId] = useState<string>();
+  const [visible, changeStatus] = useOptimistic(
+    cards,
+    (base, update: { id: string; status: ApplicationStatus }) =>
+      base.map((card) =>
+        card.posting_id === update.id && "status" in card
+          ? { ...card, status: update.status }
+          : card,
+      ),
+  );
+  const status = useRef<HTMLParagraphElement>(null);
+  const request = useRef(false);
+  const focusNotice = useRef(false);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 220, tolerance: 8 },
+    }),
+  );
+  const dragged = visible.find((card) => card.posting_id === draggedId);
+  const eligible = dragged ? moves(dragged) : [];
   const messages = {
     idle: "",
     success: copy.moved,
@@ -303,33 +495,48 @@ export function CareerPipeline({
     expired: copy.expired,
     failed: copy.failed,
     invalid: copy.failed,
+    blocked: copy.invalidDrop,
   };
+  const shownStages = filter ? [filter] : stages;
 
   useEffect(() => {
-    if (result !== "idle") status.current?.focus();
+    if (result !== "idle" && focusNotice.current) status.current?.focus();
   }, [result]);
 
-  function finish(action: () => Promise<WorkspaceActionState>) {
+  function finish(
+    action: () => Promise<WorkspaceActionState>,
+    optimistic?: { id: string; status: ApplicationStatus },
+    focus = true,
+  ) {
+    if (request.current) return;
+    request.current = true;
+    focusNotice.current = focus;
     start(async () => {
-      let outcome: WorkspaceActionState;
+      if (optimistic) changeStatus(optimistic);
       try {
-        outcome = await action();
+        setResult(await action());
       } catch {
-        outcome = "failed";
+        setResult("failed");
+      } finally {
+        request.current = false;
+        setConfirmation(null);
       }
-      setResult(outcome);
-      setConfirmation(undefined);
     });
   }
 
-  function move(card: Card, destination: Stage) {
-    if (pending || !moves(card).includes(destination)) return;
+  function move(card: Card, destination: Stage, focus = true) {
+    if (pending || request.current || !moves(card).includes(destination))
+      return;
     setResult("idle");
     if (!("status" in card) || destination === "closed") {
       setConfirmation({ card });
     } else if (destination !== "saved") {
       const previous = card.status;
-      finish(() => moveApplication(card.posting_id, previous, destination));
+      finish(
+        () => moveApplication(card.posting_id, previous, destination),
+        { id: card.posting_id, status: destination },
+        focus,
+      );
     }
   }
 
@@ -347,36 +554,125 @@ export function CareerPipeline({
     }
   }
 
-  function startDrag(event: DragEvent, card: Card) {
-    event.dataTransfer.setData(dragType, card.posting_id);
-    event.dataTransfer.effectAllowed = "move";
-    setDragged(card);
-  }
-
-  function stopDrag() {
-    setDragged(undefined);
-    setOver(undefined);
-  }
-
   function renderCard(card: Card) {
     return (
       <PipelineCard
         key={card.posting_id}
         card={card}
         locale={locale}
-        score={card.canonical_id ? scores[card.canonical_id] : undefined}
         view={view}
+        score={card.canonical_id ? scores[card.canonical_id] : undefined}
         pending={pending}
         onMove={move}
-        onDrag={startDrag}
-        onDragEnd={stopDrag}
       />
     );
   }
+  const retry =
+    result === "failed" || result === "duplicate" || result === "invalid";
 
   return (
-    <>
-      <div className="pipeline-feedback">
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      accessibility={{
+        announcements: {
+          onDragStart: ({ active }) =>
+            visible.find((card) => card.posting_id === active.id)?.title ??
+            copy.drag,
+          onDragOver: () => undefined,
+          onDragEnd: () => undefined,
+          onDragCancel: () => copy.dragCancelled,
+        },
+      }}
+      onDragStart={({ active }) => {
+        setResult("idle");
+        setDraggedId(String(active.id));
+      }}
+      onDragCancel={() => setDraggedId(undefined)}
+      onDragEnd={({ active, over }) => {
+        setDraggedId(undefined);
+        const card = visible.find((item) => item.posting_id === active.id);
+        const destination = over && stages.find((stage) => stage === over.id);
+        if (card && destination && cardStage(card) !== destination) {
+          if (moves(card).includes(destination)) {
+            move(card, destination, false);
+          } else {
+            focusNotice.current = false;
+            setResult("blocked");
+          }
+        }
+      }}
+    >
+      {view === "list" ? (
+        visible.length > 0 ? (
+          <div className="pipeline-list">
+            <div className="pipeline-list-header" aria-hidden="true">
+              <span>{t.jobs}</span>
+              <span>{t.location}</span>
+              <span>{copy.stageFilter}</span>
+              <span>{locale === "he" ? "תאריך" : "Date"}</span>
+              <span>{copy.score}</span>
+            </div>
+            {visible.map(renderCard)}
+          </div>
+        ) : (
+          <section className="card state">
+            <p>{filter ? copy.empty[filter] : copy.noResults}</p>
+            <Link href={jobsLink(locale)}>{t.explore}</Link>
+          </section>
+        )
+      ) : (
+        <div
+          className="pipeline-board"
+          data-filtered={Boolean(filter)}
+          data-active={Boolean(dragged)}
+          tabIndex={0}
+          role="region"
+          aria-label={`${copy.title} · ${copy.board}`}
+        >
+          {shownStages.map((stage) => {
+            const items = visible.filter((card) => cardStage(card) === stage);
+            const Icon = laneIcons[stage];
+            return (
+              <Lane
+                key={stage}
+                stage={stage}
+                count={items.length}
+                locale={locale}
+                eligible={eligible.includes(stage)}
+                active={Boolean(dragged)}
+              >
+                {items.length > 0 ? (
+                  items.map(renderCard)
+                ) : (
+                  <div className="pipeline-column-empty">
+                    <Icon size={20} aria-hidden="true" />
+                    <p>{copy.empty[stage]}</p>
+                    {stage === "saved" && (
+                      <Link href={jobsLink(locale)}>
+                        <Plus size={15} aria-hidden="true" />
+                        {t.explore}
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </Lane>
+            );
+          })}
+        </div>
+      )}
+      <DragOverlay dropAnimation={null}>
+        {dragged && (
+          <div className="pipeline-drag-preview" aria-hidden="true">
+            <CardTitle card={dragged} locale={locale} preview />
+            {dragged.locations[0] && <bdi>{dragged.locations[0]}</bdi>}
+          </div>
+        )}
+      </DragOverlay>
+      <div
+        className="pipeline-feedback"
+        data-visible={pending || result !== "idle"}
+      >
         <p
           ref={status}
           tabIndex={-1}
@@ -384,6 +680,7 @@ export function CareerPipeline({
           aria-live="polite"
           data-result={result}
         >
+          {result === "success" && <CircleCheck size={17} aria-hidden="true" />}
           {pending ? copy.saving : messages[result]}
         </p>
         {result === "expired" && (
@@ -391,9 +688,7 @@ export function CareerPipeline({
             {t.signIn}
           </Link>
         )}
-        {(result === "failed" ||
-          result === "duplicate" ||
-          result === "invalid") && (
+        {retry && (
           <button
             className="button secondary"
             type="button"
@@ -402,81 +697,27 @@ export function CareerPipeline({
             {t.retry}
           </button>
         )}
+        {result !== "idle" && (
+          <button
+            className="pipeline-dismiss product-icon"
+            aria-label={copy.dismiss}
+            title={copy.dismiss}
+            type="button"
+            onClick={() => setResult("idle")}
+          >
+            <CircleX size={17} aria-hidden="true" />
+          </button>
+        )}
       </div>
-      {view === "list" ? (
-        cards.length > 0 ? (
-          <div className="pipeline-list">{cards.map(renderCard)}</div>
-        ) : (
-          <section className="card state">
-            <p>{filter ? copy.empty[filter] : copy.noResults}</p>
-            <Link href={jobsLink(locale)}>{t.explore}</Link>
-          </section>
-        )
-      ) : (
-        <div className="pipeline-board" data-filtered={Boolean(filter)}>
-          {shownStages.map((stage) => {
-            const candidates = cards.filter(
-              (card) => cardStage(card) === stage,
-            );
-            return (
-              <section
-                className="pipeline-column"
-                key={stage}
-                data-stage={stage}
-                data-over={over === stage}
-                aria-labelledby={`pipeline-${stage}`}
-                onDragOver={(event) => {
-                  if (dragged && moves(dragged).includes(stage) && !pending) {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    setOver(stage);
-                  }
-                }}
-                onDragLeave={(event) => {
-                  if (!(
-                    event.relatedTarget instanceof Node &&
-                    event.currentTarget.contains(event.relatedTarget)
-                  ))
-                    setOver(undefined);
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const id = event.dataTransfer.getData(dragType);
-                  if (dragged && dragged.posting_id === id)
-                    move(dragged, stage);
-                  stopDrag();
-                }}
-              >
-                <header>
-                  <h2 id={`pipeline-${stage}`}>{copy.stages[stage]}</h2>
-                  <span aria-label={String(candidates.length)}>
-                    {candidates.length}
-                  </span>
-                </header>
-                {candidates.length > 0 ? (
-                  candidates.map(renderCard)
-                ) : (
-                  <div className="pipeline-column-empty">
-                    <p>{copy.empty[stage]}</p>
-                    {stage === "saved" && (
-                      <Link href={jobsLink(locale)}>{t.explore}</Link>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
       {confirmation && (
         <MoveDialog
           locale={locale}
           move={confirmation}
           pending={pending}
-          onCancel={() => setConfirmation(undefined)}
+          onCancel={() => setConfirmation(null)}
           onSave={confirm}
         />
       )}
-    </>
+    </DndContext>
   );
 }

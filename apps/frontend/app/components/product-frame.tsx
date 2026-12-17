@@ -1,0 +1,344 @@
+"use client";
+
+import Link from "next/link";
+import {
+  Bookmark,
+  ChevronDown,
+  CircleUserRound,
+  Columns3,
+  Compass,
+  LayoutDashboard,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radar,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Locale } from "../../lib/search";
+import { strings } from "../../lib/i18n";
+
+const icons = {
+  dashboard: LayoutDashboard,
+  jobs: Compass,
+  recommended: Sparkles,
+  pipeline: Columns3,
+  saved: Bookmark,
+  "career-profile": UserRound,
+  preferences: Settings2,
+  admin: ShieldCheck,
+};
+
+export type Destination = {
+  id: keyof typeof icons;
+  label: string;
+  href: string;
+  active: boolean;
+};
+
+export function ProductFrame({
+  locale,
+  main,
+  workspace,
+  administration,
+  label,
+  language,
+  environment,
+  account,
+  admin,
+  children,
+}: {
+  locale: Locale;
+  main: Destination[];
+  workspace: Destination[];
+  administration?: Destination;
+  label: string;
+  language: string;
+  environment: string;
+  account: {
+    enabled: boolean;
+    signedIn: boolean;
+    name?: string;
+    active: boolean;
+  };
+  admin: boolean;
+  children: ReactNode;
+}) {
+  const t = strings(locale);
+  const he = locale === "he";
+  const copy = he
+    ? {
+        open: "פתיחת תפריט",
+        close: "סגירת תפריט",
+        expand: "הרחבת סרגל הניווט",
+        collapse: "כיווץ סרגל הניווט",
+        theme: "ערכת צבעים כהה",
+        account: "תפריט חשבון",
+        workspace: "הקריירה שלי",
+        explore: "חיפוש והמלצות",
+      }
+    : {
+        open: "Open navigation",
+        close: "Close navigation",
+        expand: "Expand sidebar",
+        collapse: "Collapse sidebar",
+        theme: "Dark theme",
+        account: "Account menu",
+        workspace: "My career",
+        explore: "Discovery",
+      };
+  const drawer = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">();
+
+  useEffect(() => {
+    setCollapsed(
+      window.localStorage.getItem("careerradar-sidebar") === "collapsed",
+    );
+    const saved = window.localStorage.getItem("careerradar-theme");
+    if (saved === "dark" || saved === "light") setTheme(saved);
+    const viewport = window.matchMedia("(min-width: 901px)");
+    const closeDrawer = () => {
+      if (viewport.matches) drawer.current?.close();
+    };
+    viewport.addEventListener("change", closeDrawer);
+    return () => viewport.removeEventListener("change", closeDrawer);
+  }, []);
+
+  function collapse() {
+    setCollapsed(!collapsed);
+    window.localStorage.setItem(
+      "careerradar-sidebar",
+      collapsed ? "expanded" : "collapsed",
+    );
+  }
+
+  function toggleTheme() {
+    const dark =
+      theme === "dark" ||
+      (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = dark ? "light" : "dark";
+    setTheme(next);
+    window.localStorage.setItem("careerradar-theme", next);
+  }
+
+  function navItem(item: Destination, close?: () => void) {
+    const Icon = icons[item.id];
+    return (
+      <Link
+        key={item.id}
+        href={item.href}
+        aria-current={item.active ? "page" : undefined}
+        aria-label={item.label}
+        title={item.label}
+        onClick={close}
+      >
+        <Icon size={19} aria-hidden="true" />
+        <span>{item.label}</span>
+      </Link>
+    );
+  }
+
+  function navigation(close?: () => void) {
+    return (
+      <nav className="main-nav product-nav" aria-label={t.nav}>
+        {main.length > 0 && (
+          <div className="product-nav-group">
+            <p>{copy.explore}</p>
+            {main.map((item) => navItem(item, close))}
+          </div>
+        )}
+        {workspace.length > 0 && (
+          <div className="product-nav-group">
+            <p>{copy.workspace}</p>
+            {workspace.map((item) => navItem(item, close))}
+          </div>
+        )}
+        {administration && (
+          <div className="product-nav-group product-nav-admin">
+            {navItem(administration, close)}
+          </div>
+        )}
+      </nav>
+    );
+  }
+
+  function brand(close?: () => void) {
+    return (
+      <Link
+        className="product-brand"
+        href={`/${locale}`}
+        onClick={close}
+        aria-label="CareerRadar"
+      >
+        <span className="product-brand-mark">
+          <Radar size={23} aria-hidden="true" />
+        </span>
+        <bdi>CareerRadar</bdi>
+      </Link>
+    );
+  }
+
+  return (
+    <div
+      className={`workspace product-shell${admin ? " admin-workspace" : ""}`}
+      data-collapsed={collapsed}
+      data-theme={theme}
+    >
+      <a className="skip" href="#content">
+        {t.skip}
+      </a>
+      <aside className="product-sidebar">
+        {brand()}
+        {navigation()}
+        <div className="product-sidebar-foot">
+          <span className="product-environment" title={environment}>
+            <i aria-hidden="true" />
+            <span>{environment}</span>
+          </span>
+          <button
+            type="button"
+            className="product-icon"
+            onClick={collapse}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? copy.expand : copy.collapse}
+            title={collapsed ? copy.expand : copy.collapse}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={19} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={19} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </aside>
+      <div className="product-main">
+        <header className="product-top">
+          <div className="product-top-start">
+            <button
+              type="button"
+              className="product-icon product-drawer-trigger"
+              aria-label={copy.open}
+              aria-haspopup="dialog"
+              onClick={() => drawer.current?.showModal()}
+            >
+              <Menu size={23} aria-hidden="true" />
+            </button>
+            <div className="product-mobile-brand">{brand()}</div>
+            <span className="product-crumb">{label}</span>
+          </div>
+          <div className="product-tools">
+            <button
+              type="button"
+              className="product-icon product-theme"
+              aria-label={copy.theme}
+              aria-pressed={theme ? theme === "dark" : undefined}
+              title={copy.theme}
+              onClick={toggleTheme}
+            >
+              <Moon className="theme-moon" size={19} aria-hidden="true" />
+              <Sun className="theme-sun" size={19} aria-hidden="true" />
+            </button>
+            <Link
+              className="product-language"
+              href={language}
+              lang={he ? "en" : "he"}
+              hrefLang={he ? "en" : "he"}
+            >
+              {t.language}
+            </Link>
+            {account.enabled &&
+              (account.signedIn ? (
+                <details
+                  ref={menu}
+                  className="product-account"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && menu.current?.open) {
+                      menu.current.open = false;
+                      menu.current.querySelector("summary")?.focus();
+                    }
+                  }}
+                >
+                  <summary
+                    className="product-icon"
+                    aria-label={copy.account}
+                    title={copy.account}
+                  >
+                    <CircleUserRound size={20} aria-hidden="true" />
+                    <ChevronDown size={13} aria-hidden="true" />
+                  </summary>
+                  <div>
+                    {account.name && (
+                      <strong>
+                        <bdi>{account.name}</bdi>
+                      </strong>
+                    )}
+                    <Link
+                      href={`/${locale}/profile`}
+                      onClick={() => {
+                        if (menu.current) menu.current.open = false;
+                      }}
+                      aria-current={account.active ? "page" : undefined}
+                    >
+                      {t.profile}
+                    </Link>
+                  </div>
+                </details>
+              ) : (
+                <Link className="product-signin" href={`/${locale}/sign-in`}>
+                  {t.signIn}
+                </Link>
+              ))}
+          </div>
+        </header>
+        <main className="canvas product-canvas" id="content" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
+      <dialog
+        ref={drawer}
+        className="product-drawer"
+        aria-label={t.nav}
+        onClick={(event) => {
+          if (event.target === drawer.current) drawer.current?.close();
+        }}
+      >
+        <div className="product-drawer-inner">
+          <header>
+            {brand(() => drawer.current?.close())}
+            <button
+              type="button"
+              className="product-icon"
+              aria-label={copy.close}
+              onClick={() => drawer.current?.close()}
+            >
+              <X size={22} aria-hidden="true" />
+            </button>
+          </header>
+          {navigation(() => drawer.current?.close())}
+          <span className="product-environment">
+            <i aria-hidden="true" />
+            <span>{environment}</span>
+          </span>
+        </div>
+      </dialog>
+      {!admin && (
+        <nav className="product-dock" aria-label={t.nav}>
+          {main
+            .filter((item) => item.id === "dashboard" || item.id === "jobs")
+            .map((item) => navItem(item))}
+          {workspace
+            .filter((item) => item.id === "pipeline")
+            .map((item) => navItem(item))}
+        </nav>
+      )}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Columns3, Compass, List, Move } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -71,6 +72,11 @@ async function Pipeline({
                 href={href(mode, offset)}
                 aria-current={view === mode ? "page" : undefined}
               >
+                {mode === "board" ? (
+                  <Columns3 size={17} aria-hidden="true" />
+                ) : (
+                  <List size={17} aria-hidden="true" />
+                )}
                 {copy[mode]}
               </Link>
             ))}
@@ -104,6 +110,12 @@ async function Pipeline({
             </button>
           </form>
         </div>
+        {view === "board" && (
+          <p className="pipeline-hint">
+            <Move size={15} aria-hidden="true" />
+            {copy.drag}
+          </p>
+        )}
         <CareerPipeline
           cards={[...(saved?.items ?? []), ...(apps?.items ?? [])]}
           locale={locale}
@@ -157,22 +169,10 @@ export default async function Page({
             <p className="muted">{copy.introduction}</p>
           </div>
           <Link className="button primary" href={jobsLink(locale)}>
+            <Compass size={17} aria-hidden="true" />
             {t.explore}
           </Link>
         </header>
-        <nav className="pipeline-quicklinks" aria-label={t.workspace}>
-          <Link href={`/${locale}/saved`}>{t.savedJobs}</Link>
-          <Link href={`/${locale}/career-profile`}>{t.careerProfile}</Link>
-          {recommendationsEnabled() && (
-            <Link
-              className="recommendation-link"
-              href={`/${locale}/recommended`}
-            >
-              {t.recommended}
-            </Link>
-          )}
-          <Link href={`/${locale}/preferences`}>{t.preferences}</Link>
-        </nav>
         {account.failed ? (
           <WorkspaceFailure locale={locale} href={`/${locale}/pipeline`} />
         ) : (

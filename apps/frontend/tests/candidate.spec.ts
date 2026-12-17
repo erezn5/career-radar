@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   accountSession,
   adminAnomalies,
@@ -30,6 +30,111 @@ async function chooseMockIdentity(page: Page, choice: string) {
       url.pathname === "/test-oidc/authorize",
   );
   await page.getByRole("link", { name: choice }).click();
+}
+
+async function goToDestination(page: Page, label: string, locale = "en") {
+  const link = page
+    .locator(".product-sidebar, .product-dock")
+    .getByRole("link", { name: label, exact: true });
+  if (await link.isVisible()) {
+    await link.click();
+    return;
+  }
+  await page
+    .getByRole("button", {
+      name: locale === "he" ? "פתיחת תפריט" : "Open navigation",
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: label, exact: true })
+    .click();
+}
+
+async function dragCard(
+  page: Page,
+  card: Locator,
+  target: Locator,
+  touch = false,
+) {
+  await card.scrollIntoViewIfNeeded();
+  const from = await card.locator(".pipeline-card-date").boundingBox();
+  const to = await target.locator("header").boundingBox();
+  if (!from || !to) throw new Error("Card and drop target must be visible");
+  const x = from.x + Math.min(from.width / 2, 35);
+  const y = from.y + from.height / 2;
+  const endX = Math.min(
+    page.viewportSize()!.width - 14,
+    Math.max(14, to.x + to.width / 2),
+  );
+  const endY = to.y + to.height / 2;
+  if (!touch) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 13 });
+    await expect(page.locator(".pipeline-drag-preview")).toBeVisible();
+    await page.mouse.up();
+    return;
+  }
+  const dispatchTouch = async (
+    type: "start" | "move" | "end",
+    px: number,
+    py: number,
+  ) =>
+    page.evaluate(
+      ({ type, x: pointX, y: pointY, postingId }) => {
+        const state = window as typeof window & {
+          __pipelineTouchTarget?: Element;
+        };
+        const target =
+          type === "start"
+            ? (document.querySelector(
+                `[data-posting="${postingId}"] .pipeline-card-date`,
+              ) ?? document.body)
+            : (state.__pipelineTouchTarget ?? document.body);
+        if (type === "start" && !target.closest(".pipeline-card")) {
+          throw new Error("Touch drag must start on the card surface");
+        }
+        state.__pipelineTouchTarget = target;
+        const touch = new Touch({
+          identifier: 1,
+          target,
+          clientX: pointX,
+          clientY: pointY,
+          pageX: pointX + window.scrollX,
+          pageY: pointY + window.scrollY,
+          radiusX: 1,
+          radiusY: 1,
+          force: 1,
+        });
+        target.dispatchEvent(
+          new TouchEvent(`touch${type}`, {
+            bubbles: true,
+            cancelable: true,
+            touches: type === "end" ? [] : [touch],
+            targetTouches: type === "end" ? [] : [touch],
+            changedTouches: [touch],
+          }),
+        );
+      },
+      {
+        type,
+        x: px,
+        y: py,
+        postingId: await card.getAttribute("data-posting"),
+      },
+    );
+  await dispatchTouch("start", x, y);
+  await expect(card).toHaveAttribute("data-dragging", "true");
+  await expect(page.locator(".pipeline-drag-preview")).toBeVisible();
+  for (let step = 1; step <= 10; step += 1) {
+    await dispatchTouch(
+      "move",
+      x + ((endX - x) * step) / 10,
+      y + ((endY - y) * step) / 10,
+    );
+  }
+  await dispatchTouch("end", endX, endY);
 }
 
 async function capture(page: Page, name: string) {
@@ -98,7 +203,7 @@ test("English dashboard, search results and browser health", async ({
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await accessible(page);
   await capture(page, "en-dashboard-light");
-  await page.getByRole("link", { name: "Job explorer" }).click();
+  await goToDestination(page, "Discover Jobs");
   await expect(
     page.getByRole("link", { name: "Senior Backend Engineer" }),
   ).toBeVisible();
@@ -186,13 +291,14 @@ test("Hebrew RTL workspace and mixed-language content in dark mode", async ({
     page.getByRole("heading", { name: "חיפוש משרות", level: 1 }),
   ).toBeVisible();
   await page.getByRole("link", { name: "מהנדסת נתונים" }).click();
-  await expect(page.locator(".description[dir=auto]")).toContainText("Python");
+  await expect(
+    page
+      .getByRole("complementary", { name: "פרטי המשרה" })
+      .locator(".description[dir=auto]"),
+  ).toContainText("Python");
   await accessible(page);
   await capture(page, "he-job-details-dark");
-  await page
-    .locator(".main-nav")
-    .getByRole("link", { name: "חיפוש משרות" })
-    .click();
+  await goToDestination(page, "חיפוש משרות", "he");
   await expect(page).toHaveURL(/\/he\/jobs$/);
   await expect(page.locator(".explorer-filters summary")).toBeVisible();
   if (isMobile) {
@@ -235,7 +341,9 @@ test("synthetic operations shell has no internal controls", async ({
     "Local admin data is unavailable",
   );
   await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(
+    page.locator(".admin-workspace #content").getByRole("button"),
+  ).toHaveCount(0);
   await accessible(page);
   await capture(page, "admin");
 });
@@ -358,7 +466,9 @@ test("@stack guests browse and candidates sign in, view their account and sign o
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await chooseMockIdentity(page, "Fixture candidate");
   await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
-  await expect(page.getByText("Demo Candidate")).toBeVisible();
+  await expect(
+    page.locator("#content").getByText("Demo Candidate", { exact: true }),
+  ).toBeVisible();
   const account = accountSession.parse(
     await (await page.request.get(`${authApi}/session`)).json(),
   );
@@ -372,6 +482,7 @@ test("@stack guests browse and candidates sign in, view their account and sign o
   await expect(page.locator("section[role=alert]")).toContainText(
     "נדרשת הרשאת מנהל מערכת",
   );
+  await page.locator(".product-account summary").click();
   await page.getByRole("link", { name: "חשבון" }).click();
   await page.getByRole("button", { name: "יציאה" }).click();
   await expect(
@@ -408,6 +519,7 @@ test("@stack Hebrew sign-in failure preserves guest access and safe navigation",
 test("@stack PostgreSQL and FastAPI search, details and candidate contracts", async ({
   page,
   request,
+  isMobile,
 }) => {
   const search = resultPage.parse(
     await (await request.get(`${api}/jobs?q=C%2B%2B`)).json(),
@@ -429,9 +541,21 @@ test("@stack PostgreSQL and FastAPI search, details and candidate contracts", as
       .map(({ slug }) => slug),
   ).toContain("fixture-cedar");
   await page.goto(`${backend}/en/jobs?q=C%2B%2B`);
-  await expect(
-    page.getByText("Local backend · synthetic data", { exact: true }),
-  ).toBeVisible();
+  if (isMobile) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByText("Local backend · synthetic data", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close navigation" }).click();
+  } else {
+    await expect(
+      page
+        .locator(".product-sidebar .product-environment")
+        .getByText("Local backend · synthetic data", { exact: true }),
+    ).toBeVisible();
+  }
   const postingLink = page.getByRole("link", {
     name: "Senior Backend Software Engineer",
   });
@@ -525,7 +649,7 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
   ).toBeVisible();
 
   await page.getByRole("link", { name: "My Career Pipeline" }).click();
-  await page.getByRole("link", { name: "Saved jobs", exact: true }).click();
+  await goToDestination(page, "Saved jobs");
   await expect(
     page.getByRole("heading", { name: "Saved jobs", level: 1 }),
   ).toBeVisible();
@@ -572,7 +696,10 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
   await accessible(page);
   await capture(page, "workspace-applications-en");
 
-  await page.getByRole("link", { name: "Preferences" }).click();
+  await page
+    .locator(".personal-workspace")
+    .getByRole("link", { name: "Preferences", exact: true })
+    .click();
   await page
     .getByLabel("Preferred titles, separated by commas")
     .fill("Backend Engineer, מהנדסת תוכנה");
@@ -597,7 +724,10 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
   ).toBeChecked();
   await accessible(page);
   await capture(page, "workspace-preferences-he");
-  await page.getByRole("link", { name: "משרות שמורות", exact: true }).click();
+  await page
+    .locator(".personal-workspace")
+    .getByRole("link", { name: "משרות שמורות", exact: true })
+    .click();
   await expect(page.getByText("משרות שתשמרו בחיפוש יופיעו כאן.")).toBeVisible();
 });
 
@@ -824,7 +954,10 @@ test("@stack recommends current profile matches with localized evidence and exis
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByRole("status")).toHaveText("Profile saved.");
 
-  await page.getByRole("link", { name: "Recommended for you" }).click();
+  await page
+    .locator(".personal-workspace")
+    .getByRole("link", { name: "Recommended for you", exact: true })
+    .click();
   const opportunity = page.locator(".workspace-list > li");
   await expect(opportunity).toHaveCount(1);
   await expect(opportunity).toContainText("Compatibility 75/100");
@@ -875,7 +1008,8 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   const [first, second, third, fourth, fifth] = listings.items;
   expect(fifth).toBeDefined();
 
-  await page.goto(`${backend}/en/pipeline`);
+  await page.goto(`${backend}/en`);
+  await goToDestination(page, "My Career Pipeline");
   await expect(page).toHaveURL(/sign-in\?destination=pipeline/);
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await chooseMockIdentity(page, `Fixture pipeline ${info.project.name}`);
@@ -915,33 +1049,31 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
     page.getByRole("region", { name, exact: true });
   await page.reload();
   await expect(lane("Saved")).toContainText(first.title);
-  if (isMobile) {
-    await card.getByText("Move", { exact: true }).tap();
-    await card.getByRole("button", { name: "Move to stage" }).tap();
-  } else {
-    await card.locator(".pipeline-grip").dragTo(lane("Applied"));
+  const menuTrigger = card.locator("[data-card-menu] > summary");
+  const notice = page.locator(".pipeline-feedback").getByRole("status");
+  if (!isMobile) {
+    await dragCard(page, card, lane("Interview"));
+    await expect(notice).toContainText("can’t move");
+    await expect(lane("Saved")).toContainText(first.title);
   }
+  await dragCard(page, card, lane("Applied"), isMobile);
   const confirm = page.getByRole("dialog", {
     name: "Record a submitted application",
   });
   await expect(confirm).toBeVisible();
   await expect(confirm.getByText(/already submitted/)).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
   await expect(lane("Saved")).toContainText(first.title);
   expect(
     (await (await page.request.get(`${workspace}/applications`)).json()).items,
   ).toHaveLength(3);
-  if (
-    !(await card.getByRole("button", { name: "Move to stage" }).isVisible())
-  ) {
-    await card.getByText("Move", { exact: true }).focus();
-    await page.keyboard.press("Enter");
-  }
+  await menuTrigger.click();
   await card.getByRole("button", { name: "Move to stage" }).click();
   await confirm.getByLabel("Application date").fill("2026-12-12");
   await confirm.getByRole("button", { name: "Confirm and track" }).click();
-  await expect(page.getByRole("status")).toContainText("Pipeline updated.");
-  await expect(page.getByRole("status")).toBeFocused();
+  await expect(notice).toContainText("Pipeline updated.");
+  await expect(notice).toBeFocused();
   await expect(lane("Applied")).toContainText(first.title);
   await expect(lane("Saved")).not.toContainText(first.title);
   await expect(lane("Saved")).toContainText(second.title);
@@ -974,12 +1106,27 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
     },
   );
   expect(conflicting.status()).toBe(204);
-  await card.getByText("Move", { exact: true }).click();
-  await card.getByLabel("New stage").selectOption("interview");
-  await card.getByRole("button", { name: "Move to stage" }).click();
-  await expect(page.getByRole("status")).toContainText(
-    "changed in another tab",
-  );
+  const actionUrl = (url: URL) => url.pathname === "/en/pipeline";
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(actionUrl, async (route) => {
+    if (route.request().method() === "POST") await delayed;
+    await route.continue();
+  });
+  try {
+    await menuTrigger.click();
+    await card.getByLabel("New stage").selectOption("interview");
+    await card.getByRole("button", { name: "Move to stage" }).click();
+    await expect(
+      lane("Interview").locator(`[data-posting="${first.posting_id}"]`),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(notice).toContainText("changed in another tab");
+  await page.unroute(actionUrl);
   await expect(lane("Applied")).toContainText(first.title);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(lane("Offer")).toContainText(first.title);
@@ -989,11 +1136,11 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(lane("הצעה")).toContainText(first.title);
   if (isMobile) {
-    await card.getByText("העברה", { exact: true }).tap();
+    await menuTrigger.tap();
     await card.getByLabel("שלב חדש").selectOption("interview");
     await card.getByRole("button", { name: "העברה לשלב" }).tap();
   } else {
-    await card.locator(".pipeline-grip").dragTo(lane("ראיון"));
+    await dragCard(page, card, lane("ראיון"));
   }
   await expect(lane("ראיון")).toContainText(first.title);
   await page.reload();
@@ -1014,14 +1161,14 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.locator(".pipeline-card")).toHaveCount(1);
   await expect(card).toContainText(first.title);
-  await card.getByText("Move", { exact: true }).click();
+  await menuTrigger.click();
   await card.getByLabel("New stage").selectOption("closed");
   await card.getByRole("button", { name: "Move to stage" }).click();
   const close = page.getByRole("dialog", { name: "Close application" });
   await expect(close).toBeVisible();
   await close.getByLabel("Outcome").selectOption("rejected");
   await close.getByRole("button", { name: "Close application" }).click();
-  await expect(page.getByRole("status")).toContainText("Pipeline updated.");
+  await expect(notice).toContainText("Pipeline updated.");
   await expect(card).toHaveCount(0);
   await page.goto(`${backend}/en/pipeline?view=list&stage=closed`);
   await expect(card).toContainText("Rejected");
@@ -1051,4 +1198,39 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
       )
     ).status(),
   ).toBe(404);
+});
+
+test("product navigation adapts to the viewport and retains the chosen theme", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/en");
+  const shell = page.locator(".product-shell");
+  if (isMobile) {
+    const open = page.getByRole("button", { name: "Open navigation" });
+    await open.click();
+    const drawer = page.getByRole("dialog", { name: "Primary navigation" });
+    await expect(
+      drawer.getByRole("link", { name: "Discover Jobs" }),
+    ).toBeVisible();
+    await expect(
+      drawer.getByRole("link", { name: "My Career Pipeline" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(open).toBeFocused();
+  } else {
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(shell).toHaveAttribute("data-collapsed", "true");
+    await page.reload();
+    await expect(shell).toHaveAttribute("data-collapsed", "true");
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(shell).toHaveAttribute("data-collapsed", "false");
+  }
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await expect(shell).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("link", { name: "עברית" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(shell).toHaveAttribute("data-theme", "dark");
+  await accessible(page);
 });
