@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CircleUserRound, Settings2 } from "lucide-react";
 import { redirect } from "next/navigation";
 import { loadAccount } from "../../../lib/account";
 import { strings } from "../../../lib/i18n";
@@ -15,7 +16,10 @@ export default async function Profile({ params }: LocaleParams) {
   if (!account.user && !account.failed) redirect(`/${locale}/sign-in`);
   return (
     <Shell locale={locale} section="profile">
-      <section className="card state account-card">
+      <section className="card account-card auth-form">
+        <span className="product-heading-icon" aria-hidden="true">
+          <CircleUserRound size={24} />
+        </span>
         <h1>{t.profile}</h1>
         {account.user ? (
           <>
@@ -30,7 +34,10 @@ export default async function Profile({ params }: LocaleParams) {
                 : t.candidateRole}
             </p>
             {workspaceEnabled() && (
-              <Link href={`/${locale}/preferences`}>{t.preferences}</Link>
+              <Link className="auth-link" href={`/${locale}/preferences`}>
+                <Settings2 size={16} aria-hidden="true" />
+                {t.preferences}
+              </Link>
             )}
             {account.user.role === "administrator" &&
             process.env.CAREERRADAR_ADMIN_MODE === "local" ? (

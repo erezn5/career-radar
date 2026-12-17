@@ -281,11 +281,11 @@ test("filters, cursor pagination and job detail navigation", async ({
   await page.getByRole("link", { name: "Next page" }).click();
   await expect(page.getByRole("link", { name: "מהנדסת נתונים" })).toBeVisible();
   await page.getByRole("link", { name: "First page" }).click();
-  if (isMobile) await page.locator(".explorer-filters summary").click();
+  await page.locator(".explorer-filters summary").click();
   await page.getByLabel("Category", { exact: true }).selectOption("data");
   await page.getByLabel("Company", { exact: true }).selectOption("carmel-labs");
   await page.getByLabel("Sort by").selectOption("newest");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/sort=newest/);
   const dataJob = page.getByRole("link", {
     name: "Data Engineer",
     exact: true,
@@ -391,6 +391,10 @@ test("@stack local admin reports only persisted synthetic operations", async ({
   await expect(
     page.getByRole("heading", { name: "Data quality" }),
   ).toBeVisible();
+  await goToDestination(page, "Data quality");
+  await expect(page).toHaveURL(/#quality$/);
+  await expect(page.locator(".operations-kpi")).toHaveCount(4);
+  await expect(page.locator(".admin-sections")).toHaveCount(0);
   const overviewData = adminOverview.parse(
     await (await request.get(`${adminApi}/overview`)).json(),
   );
@@ -727,10 +731,7 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
   await accessible(page);
   await capture(page, "workspace-applications-en");
 
-  await page
-    .locator(".personal-workspace")
-    .getByRole("link", { name: "Preferences", exact: true })
-    .click();
+  await goToDestination(page, "Preferences");
   await page
     .getByLabel("Preferred titles, separated by commas")
     .fill("Backend Engineer, מהנדסת תוכנה");
@@ -755,10 +756,7 @@ test("@stack personal workspace saves, tracks and remembers candidate choices", 
   ).toBeChecked();
   await accessible(page);
   await capture(page, "workspace-preferences-he");
-  await page
-    .locator(".personal-workspace")
-    .getByRole("link", { name: "משרות שמורות", exact: true })
-    .click();
+  await goToDestination(page, "משרות שמורות", "he");
   await expect(page.getByText("משרות שתשמרו בחיפוש יופיעו כאן.")).toBeVisible();
 });
 
@@ -985,13 +983,17 @@ test("@stack recommends current profile matches with localized evidence and exis
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByRole("status")).toHaveText("Profile saved.");
 
-  await page
-    .locator(".personal-workspace")
-    .getByRole("link", { name: "Recommended for you", exact: true })
-    .click();
+  await goToDestination(page, "Recommended for you");
   const opportunity = page.locator(".workspace-list > li");
   await expect(opportunity).toHaveCount(1);
   await expect(opportunity).toContainText("Compatibility 75/100");
+  await expect(opportunity.locator(".recommendation-ring")).toHaveCSS(
+    "background-image",
+    /conic-gradient/,
+  );
+  await expect(
+    opportunity.getByRole("link", { name: "View job details" }),
+  ).toHaveAttribute("href", /#details$/);
   await expect(opportunity).toContainText("Check this requirement");
   await opportunity.getByText("Why this matches").click();
   await expect(

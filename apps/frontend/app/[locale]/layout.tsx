@@ -4,6 +4,7 @@ import { strings } from "../../lib/i18n";
 import { readLocale, type LocaleParams } from "../../lib/server-locale";
 import "../styles.css";
 import "../product.css";
+import "../workspace-design.css";
 
 export async function generateMetadata({
   params,

@@ -14,6 +14,18 @@ import {
 } from "../../../lib/contracts";
 import { headers } from "next/headers";
 import Link from "next/link";
+import {
+  Activity,
+  Briefcase,
+  Check,
+  Layers,
+  ShieldCheck,
+  TrendingUp,
+  TriangleAlert,
+} from "lucide-react";
+import type { CSSProperties } from "react";
+import { CompanyMark } from "../../components/company-mark";
+import { ProductHeading } from "../../components/product-heading";
 
 export const dynamic = "force-dynamic";
 const pageSize = 25;
@@ -103,8 +115,13 @@ function Pager({
 const operationsCopy = {
   en: {
     readiness: "System readiness",
-    attention: "Needs attention",
-    allClear: "No stale enabled sources or unreviewed anomalies.",
+    sourceHealth: "Source health",
+    fresh: "Enabled · within freshness window",
+    stale: "Enabled · stale",
+    paused: "Disabled",
+    noSources: "No sources are registered.",
+    history: "View run history",
+    scope: "Latest completed attempt per source in the recent runs shown.",
     activity: "Job activity · last 7 days",
     latestSources: "Recent source issues",
     noSourceIssues:
@@ -120,8 +137,13 @@ const operationsCopy = {
   },
   he: {
     readiness: "כשירות המערכת",
-    attention: "דורש תשומת לב",
-    allClear: "אין מקורות פעילים שלא עודכנו או חריגות שממתינות לבדיקה.",
+    sourceHealth: "מצב המקורות",
+    fresh: "פעילים · בטווח העדכניות",
+    stale: "פעילים · לא עדכניים",
+    paused: "מושבתים",
+    noSources: "לא נרשמו מקורות.",
+    history: "להיסטוריית האיסוף",
+    scope: "הניסיון האחרון שהסתיים לכל מקור ברשימת ההרצות האחרונות.",
     activity: "פעילות משרות · 7 ימים אחרונים",
     latestSources: "בעיות אחרונות במקורות",
     noSourceIssues:
@@ -137,10 +159,12 @@ function OperationsBrief({
   locale,
   overview,
   health,
+  companyNames,
 }: {
   locale: Locale;
   overview: AdminOverview;
   health: AdminHealth;
+  companyNames: ReadonlyMap<string, string>;
 }) {
   const copy = operationsCopy[locale];
   const t = strings(locale);
@@ -153,122 +177,242 @@ function OperationsBrief({
     ({ status }) =>
       status === "failed" || status === "partial" || status === "anomalous",
   );
-  const attention =
-    health.stale_enabled_sources + overview.outstanding_anomalies;
+  const root = `/${locale}/admin`;
+  const stats = [
+    {
+      label: t.enabledSources,
+      value: integer(locale, overview.enabled_sources),
+      icon: Layers,
+      tone: "blue",
+      href: `${root}?enabled=true#sources`,
+    },
+    {
+      label: t.activeJobs,
+      value: integer(locale, overview.active_jobs),
+      icon: Briefcase,
+      tone: "violet",
+      href: "#metrics",
+    },
+    {
+      label: t.sevenDaySuccess,
+      value: rate(locale, overview.success_rate),
+      icon: TrendingUp,
+      tone: "cyan",
+      href: "#runs",
+    },
+    {
+      label: t.anomaliesCount,
+      value: integer(locale, overview.outstanding_anomalies),
+      icon: TriangleAlert,
+      tone: "amber",
+      href: "#anomalies",
+    },
+  ] as const;
+  const activity = [
+    {
+      label: copy.discoveries,
+      value: overview.window_discoveries,
+      tone: "blue",
+    },
+    { label: copy.closures, value: overview.window_closures, tone: "violet" },
+  ];
+  const activityMax = Math.max(1, ...activity.map(({ value }) => value ?? 0));
+  const fresh = overview.enabled_sources - overview.stale_enabled_sources;
+  const total = overview.registered_sources;
+  const sourceHealth = [
+    { label: copy.fresh, value: fresh, tone: "emerald" },
+    { label: copy.stale, value: overview.stale_enabled_sources, tone: "amber" },
+    {
+      label: copy.paused,
+      value: total - overview.enabled_sources,
+      tone: "cyan",
+    },
+  ];
   return (
-    <div className="ops-brief">
-      <section className="card ops-card">
-        <div className="section-title">
-          <h2>{copy.readiness}</h2>
-          <a href="#health">{t.adminHealth}</a>
-        </div>
-        <ul className="ops-checks">
-          <li className="tag" data-stage="offer">
-            {t.apiHealth} · {t.available}
-          </li>
-          <li className="tag" data-stage="offer">
-            {t.databaseHealth} · {t.ready}
-          </li>
-        </ul>
-        <dl>
-          <div>
-            <dt>{t.enabledSources}</dt>
-            <dd>{integer(locale, health.enabled_sources)}</dd>
-          </div>
-          <div>
-            <dt>{t.freshness}</dt>
-            <dd>{date(locale, health.last_complete_collection_at)}</dd>
-          </div>
-        </dl>
+    <div className="operations-summary">
+      <section
+        className="card operations-readiness"
+        aria-labelledby="readiness-title"
+      >
+        <h2 id="readiness-title">
+          <Activity size={22} aria-hidden="true" />
+          {copy.readiness}
+        </h2>
+        <span className="operational-tag" data-tone="emerald">
+          <Check size={14} aria-hidden="true" />
+          {t.apiHealth} · {t.available}
+        </span>
+        <span className="operational-tag" data-tone="emerald">
+          <Check size={14} aria-hidden="true" />
+          {t.databaseHealth} · {t.ready}
+        </span>
+        <a href="#health">
+          {t.freshness} ·{" "}
+          <bdi>{date(locale, health.last_complete_collection_at)}</bdi>
+        </a>
       </section>
-      <section className="card ops-card">
-        <div className="section-title">
-          <h2>{copy.attention}</h2>
-          <span className="tag" data-stage={attention ? "interview" : "offer"}>
-            {integer(locale, attention)}
-          </span>
-        </div>
-        {attention > 0 ? (
-          <ul className="ops-links">
-            {health.stale_enabled_sources > 0 && (
-              <li>
-                <a href={`/${locale}/admin?enabled=true#sources`}>
-                  {t.staleSources}
-                </a>
-                <bdi>{integer(locale, health.stale_enabled_sources)}</bdi>
-              </li>
-            )}
-            {overview.outstanding_anomalies > 0 && (
-              <li>
-                <a href="#anomalies">{t.anomaliesCount}</a>
-                <bdi>{integer(locale, overview.outstanding_anomalies)}</bdi>
-              </li>
-            )}
-          </ul>
-        ) : (
-          <p className="muted">{copy.allClear}</p>
-        )}
-        <a href="#quality">{t.adminQuality}</a>
-      </section>
-      <section className="card ops-card">
-        <div className="section-title">
-          <h2>{copy.activity}</h2>
-          <a href="#runs">{t.adminRuns}</a>
-        </div>
-        <dl>
-          <div>
-            <dt>{copy.discoveries}</dt>
-            <dd>
-              {overview.window_discoveries === undefined
-                ? "—"
-                : integer(locale, overview.window_discoveries)}
-            </dd>
+      <div className="operations-kpis">
+        {stats.map(({ label, value, icon: Icon, tone, href }) => (
+          <a
+            key={label}
+            href={href}
+            className="card operations-kpi"
+            data-tone={tone}
+          >
+            <span className="operations-icon">
+              <Icon size={21} aria-hidden="true" />
+            </span>
+            <span>
+              {label}
+              <strong>
+                <bdi>{value}</bdi>
+              </strong>
+            </span>
+          </a>
+        ))}
+      </div>
+      <div className="operations-summaries">
+        <section
+          className="card operations-panel"
+          aria-labelledby="activity-title"
+        >
+          <h2 id="activity-title">
+            <TrendingUp size={21} aria-hidden="true" />
+            {copy.activity}
+          </h2>
+          <dl className="operations-activity">
+            {activity.map(({ label, value, tone }) => (
+              <div key={label} data-tone={tone}>
+                <dt>{label}</dt>
+                <dd>
+                  <bdi>
+                    {value === undefined ? "—" : integer(locale, value)}
+                  </bdi>
+                </dd>
+                {value !== undefined && (
+                  <div aria-hidden="true" className="operations-bar">
+                    <i style={{ width: `${(100 * value) / activityMax}%` }} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section
+          className="card operations-panel"
+          aria-labelledby="source-health-title"
+        >
+          <h2 id="source-health-title">
+            <ShieldCheck size={21} aria-hidden="true" />
+            {copy.sourceHealth}
+          </h2>
+          {total > 0 ? (
+            <div className="operations-health-layout">
+              <div
+                className="operations-health-ring"
+                style={
+                  {
+                    "--fresh-stop": `${(100 * fresh) / total}%`,
+                    "--enabled-stop": `${(100 * overview.enabled_sources) / total}%`,
+                  } as CSSProperties
+                }
+              >
+                <strong>
+                  <bdi>{integer(locale, total)}</bdi>
+                </strong>
+                <span>{t.registeredSources}</span>
+              </div>
+              <dl className="operations-health-legend">
+                {sourceHealth.map(({ label, value, tone }) => (
+                  <div key={tone} data-tone={tone}>
+                    <dt>
+                      <i aria-hidden="true" />
+                      {label}
+                    </dt>
+                    <dd>
+                      <bdi>{integer(locale, value)}</bdi>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <p className="muted">{copy.noSources}</p>
+          )}
+        </section>
+      </div>
+      <section
+        className="card operations-panel"
+        aria-labelledby="source-issues-title"
+      >
+        <h2 id="source-issues-title">
+          <TriangleAlert size={21} aria-hidden="true" />
+          {copy.latestSources}
+        </h2>
+        <p className="muted">{copy.scope}</p>
+        {issues.length ? (
+          <div
+            className="table-scroll operations-issues"
+            tabIndex={0}
+            role="region"
+            aria-labelledby="source-issues-title"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t.company}</th>
+                  <th scope="col">{t.runStatus}</th>
+                  <th scope="col">{t.lastAttempt}</th>
+                  <th scope="col">{t.adminRuns}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {issues.map((run) => {
+                  const params = new URLSearchParams({
+                    company: run.company_slug,
+                    provider: run.provider,
+                    status: run.status,
+                  });
+                  const outcome = run.status as keyof typeof copy.outcomes;
+                  const name =
+                    companyNames.get(run.company_slug) ?? run.company_slug;
+                  return (
+                    <tr key={run.id}>
+                      <th scope="row">
+                        <div className="operations-company">
+                          <CompanyMark company={name} />
+                          <span>
+                            <bdi>{name}</bdi>
+                            <small>
+                              <bdi>{run.provider}</bdi>
+                            </small>
+                          </span>
+                        </div>
+                      </th>
+                      <td>
+                        <span
+                          className="operational-tag"
+                          data-tone={outcome === "failed" ? "danger" : "amber"}
+                        >
+                          {copy.outcomes[outcome]}
+                        </span>
+                      </td>
+                      <td>
+                        <time dateTime={run.started_at}>
+                          <bdi>{date(locale, run.started_at)}</bdi>
+                        </time>
+                      </td>
+                      <td>
+                        <Link href={`${root}?${params}#runs`}>
+                          {copy.history}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          <div>
-            <dt>{copy.closures}</dt>
-            <dd>
-              {overview.window_closures === undefined
-                ? "—"
-                : integer(locale, overview.window_closures)}
-            </dd>
-          </div>
-          <div>
-            <dt>{t.sevenDaySuccess}</dt>
-            <dd>{rate(locale, overview.success_rate)}</dd>
-          </div>
-        </dl>
-      </section>
-      <section className="card ops-card ops-source-issues">
-        <div className="section-title">
-          <h2>{copy.latestSources}</h2>
-          <a href="#sources">{t.adminSources}</a>
-        </div>
-        {issues.length > 0 ? (
-          <ul className="ops-links">
-            {issues.map((run) => {
-              const params = new URLSearchParams({
-                company: run.company_slug,
-                provider: run.provider,
-                status: run.status,
-              });
-              const outcome = run.status as keyof typeof copy.outcomes;
-              return (
-                <li key={run.id}>
-                  <Link href={`/${locale}/admin?${params}#runs`}>
-                    <bdi>
-                      {run.company_slug} · {run.provider}
-                    </bdi>
-                  </Link>
-                  <span
-                    className="tag"
-                    data-stage={outcome === "failed" ? "closed" : "interview"}
-                  >
-                    {copy.outcomes[outcome]}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
         ) : (
           <p className="muted">{copy.noSourceIssues}</p>
         )}
@@ -342,27 +486,17 @@ async function AdminContent({
 
   return (
     <>
-      <p className="dataset-note">{t.syntheticAdmin}</p>
-      <nav className="admin-sections" aria-label={t.adminNavigation}>
-        {[
-          ["overview", t.adminOverview],
-          ["companies", t.adminCompanies],
-          ["sources", t.adminSources],
-          ["runs", t.adminRuns],
-          ["quality", t.adminQuality],
-          ["anomalies", t.adminAnomalies],
-          ["health", t.adminHealth],
-        ].map(([id, label]) => (
-          <a key={id} href={`#${id}`}>
-            {label}
-          </a>
-        ))}
-      </nav>
-
-      <OperationsBrief locale={locale} overview={overview} health={health} />
+      <OperationsBrief
+        locale={locale}
+        overview={overview}
+        health={health}
+        companyNames={
+          new Map(companies.items.map(({ slug, name }) => [slug, name]))
+        }
+      />
 
       <section
-        id="overview"
+        id="metrics"
         className="admin-section"
         aria-labelledby="admin-overview-title"
       >
@@ -881,15 +1015,15 @@ export default async function Page({
   }
   return (
     <Shell locale={locale} section="admin">
-      <header className="page-heading">
-        <h1>{t.adminTitle}</h1>
-      </header>
-      <AdminContent
-        locale={locale}
-        offset={offset}
-        filters={filters}
-        localRequest={localRequest}
-      />
+      <div className="operations-page" id="overview">
+        <ProductHeading title={t.adminTitle} description={t.syntheticAdmin} />
+        <AdminContent
+          locale={locale}
+          offset={offset}
+          filters={filters}
+          localRequest={localRequest}
+        />
+      </div>
     </Shell>
   );
 }

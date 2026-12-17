@@ -40,7 +40,24 @@ export async function Shell({
     };
   }
   const main = admin
-    ? [entry("dashboard", t.candidate)]
+    ? adminAccess
+      ? (
+          [
+            ["overview", t.adminOverview],
+            ["sources", t.adminSources],
+            ["companies", t.adminCompanies],
+            ["runs", t.adminRuns],
+            ["quality", t.adminQuality],
+            ["anomalies", t.adminAnomalies],
+            ["health", t.adminHealth],
+          ] as const
+        ).map(([key, label]) => ({
+          id: `admin-${key}` as const,
+          label,
+          href: `#${key}`,
+          active: false,
+        }))
+      : [entry("dashboard", t.candidate)]
     : [entry("dashboard", dashboard), entry("jobs", discovery)];
   if (!admin && account.user && recommendationsEnabled())
     main.push(entry("recommended", t.recommended));
@@ -53,7 +70,9 @@ export async function Shell({
       entry("preferences", t.preferences),
     );
   const administration = adminAccess
-    ? entry("admin", locale === "he" ? t.admin : "Admin Console")
+    ? admin
+      ? entry("dashboard", t.candidate)
+      : entry("admin", locale === "he" ? t.admin : "Admin Console")
     : undefined;
   const label =
     [...main, ...workspace].find((item) => item.active)?.label ??

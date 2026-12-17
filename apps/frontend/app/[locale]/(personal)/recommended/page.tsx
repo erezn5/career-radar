@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { ArrowUpRight, CircleHelp, MapPin, Target } from "lucide-react";
+import type { CSSProperties } from "react";
 import { notFound, redirect } from "next/navigation";
 import { JobActions } from "../../../components/job-actions";
+import { CompanyMark } from "../../../components/company-mark";
 import {
   EvidenceGroup,
   evidenceText,
@@ -38,6 +41,10 @@ const english = {
   edit: "Edit career profile",
   browse: "Browse all jobs",
   more: "Next recommendations",
+  basis: "Based on your confirmed career profile",
+  hero: "Your next career moves, in focus",
+  intro: "Explore roles that align with your confirmed experience and skills.",
+  viewJob: "View job details",
 };
 const hebrew: typeof english = {
   best: "ההתאמות הטובות ביותר",
@@ -56,6 +63,10 @@ const hebrew: typeof english = {
   edit: "עריכת הפרופיל המקצועי",
   browse: "לכל המשרות",
   more: "המלצות נוספות",
+  basis: "על בסיס הפרופיל המקצועי שאישרתם",
+  hero: "המשרות שמתאימות לצעד הבא שלכם",
+  intro: "גלו תפקידים שמתאימים לניסיון ולכישורים שאישרתם.",
+  viewJob: "לפרטי המשרה",
 };
 
 export const dynamic = "force-dynamic";
@@ -126,6 +137,18 @@ async function RecommendedJobs({
 
   return (
     <>
+      {page.items.length > 0 && (
+        <>
+          <p className="recommendation-basis">
+            <Target size={20} aria-hidden="true" />
+            {copy.basis}
+          </p>
+          <section className="recommendation-hero">
+            <h2>{copy.hero}</h2>
+            <p>{copy.intro}</p>
+          </section>
+        </>
+      )}
       <nav className="segmented recommendation-sort" aria-label={t.sort}>
         {(["best", "newest"] as const).map((value) => (
           <Link
@@ -156,7 +179,7 @@ async function RecommendedJobs({
           </div>
         </div>
       ) : (
-        <ul className="workspace-list">
+        <ul className="workspace-list recommendation-grid">
           {page.items.map((item) => {
             const summary =
               item.strengths.find((evidence) => evidence.kind === "skill") ??
@@ -174,38 +197,60 @@ async function RecommendedJobs({
                       )
                     ? copy.direct
                     : undefined;
+            const url = jobsLink(locale, {}, item.posting_id) + "#details";
+            const skills = [
+              ...new Set(
+                item.strengths
+                  .filter(({ kind }) => kind === "skill")
+                  .map((skill) => evidenceText(skill, locale).value),
+              ),
+            ]
+              .filter(Boolean)
+              .slice(0, 3);
             return (
               <li
                 key={item.canonical_id}
                 className="card workspace-card recommendation-card"
               >
                 <header className="recommendation-heading">
+                  <CompanyMark company={item.company} />
                   <div>
+                    <p>
+                      <bdi>{item.company}</bdi>
+                    </p>
                     <h2>
-                      <Link
-                        href={
-                          jobsLink(locale, {}, item.posting_id) + "#details"
-                        }
-                      >
+                      <Link href={url}>
                         <bdi>{item.title}</bdi>
                       </Link>
                     </h2>
-                    <p className="muted">
-                      <bdi>{item.company}</bdi>
-                      {" · "}
-                      <bdi>{item.locations.join(" · ")}</bdi>
-                    </p>
+                    {item.locations.length > 0 && (
+                      <div className="job-row-meta">
+                        <span>
+                          <MapPin size={15} aria-hidden="true" />
+                          <bdi>{item.locations.join(" · ")}</bdi>
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <strong className="tag recommendation-score">
-                    {copy.score} <bdi>{item.score}/100</bdi>
-                  </strong>
+                  <div
+                    className="recommendation-ring"
+                    style={{ "--score": `${item.score}%` } as CSSProperties}
+                  >
+                    <span>{copy.score}</span>{" "}
+                    <strong>
+                      <bdi>{item.score}/100</bdi>
+                    </strong>
+                  </div>
                 </header>
-                <p className="muted">
-                  {t.firstSeen}{" "}
-                  <time dateTime={item.discovered_at}>
-                    {date.format(new Date(item.discovered_at))}
-                  </time>
-                </p>
+                {skills.length > 0 && (
+                  <ul className="recommendation-skills">
+                    {skills.map((skill) => (
+                      <li key={skill}>
+                        <bdi>{skill}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {roleLabel && (
                   <p className="recommendation-role">{roleLabel}</p>
                 )}
@@ -218,6 +263,7 @@ async function RecommendedJobs({
                 )}
                 {item.unknown_requirements[0] && (
                   <p className="recommendation-unknown">
+                    <CircleHelp size={17} aria-hidden="true" />
                     {copy.unknown}
                     {" · "}
                     <EvidenceSummary
@@ -228,6 +274,12 @@ async function RecommendedJobs({
                 )}
                 <details className="recommendation-evidence">
                   <summary>{copy.details}</summary>
+                  <p className="muted">
+                    {t.firstSeen} ·{" "}
+                    <time dateTime={item.discovered_at}>
+                      {date.format(new Date(item.discovered_at))}
+                    </time>
+                  </p>
                   <EvidenceGroup
                     title={match.strengths}
                     locale={locale}
@@ -239,15 +291,25 @@ async function RecommendedJobs({
                     items={item.unknown_requirements}
                   />
                 </details>
-                <JobActions
-                  locale={locale}
-                  postingId={item.posting_id}
-                  saved={saves.items.find(
-                    (saved) => saved.canonical_id === item.canonical_id,
-                  )}
-                  signedIn
-                  detail
-                />
+                <div className="recommendation-actions">
+                  <JobActions
+                    locale={locale}
+                    postingId={item.posting_id}
+                    saved={saves.items.find(
+                      (saved) => saved.canonical_id === item.canonical_id,
+                    )}
+                    signedIn
+                    detail
+                  />
+                  <Link className="button primary" href={url}>
+                    {copy.viewJob}
+                    <ArrowUpRight
+                      className="directional"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
               </li>
             );
           })}

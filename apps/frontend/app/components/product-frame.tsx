@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import {
+  Activity,
   Bookmark,
+  Building2,
   ChevronDown,
   CircleUserRound,
   Columns3,
   House,
+  History,
+  Layers,
   Menu,
   Moon,
   PanelLeftClose,
@@ -16,6 +20,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  TriangleAlert,
   UserRound,
   X,
 } from "lucide-react";
@@ -32,6 +37,13 @@ const icons = {
   "career-profile": UserRound,
   preferences: Settings2,
   admin: ShieldCheck,
+  "admin-overview": House,
+  "admin-sources": Layers,
+  "admin-companies": Building2,
+  "admin-runs": History,
+  "admin-quality": ShieldCheck,
+  "admin-anomalies": TriangleAlert,
+  "admin-health": Activity,
 };
 
 export type Destination = {
@@ -109,6 +121,7 @@ export function ProductFrame({
   const search = useRef<HTMLInputElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">();
+  const [sectionAnchor, setSectionAnchor] = useState("#overview");
 
   useEffect(() => {
     setCollapsed(
@@ -135,11 +148,17 @@ export function ProductFrame({
     };
     viewport.addEventListener("change", closeDrawer);
     window.addEventListener("keydown", focusSearch);
+    const readAnchor = () => setSectionAnchor(location.hash || "#overview");
+    if (admin) {
+      readAnchor();
+      window.addEventListener("hashchange", readAnchor);
+    }
     return () => {
       viewport.removeEventListener("change", closeDrawer);
       window.removeEventListener("keydown", focusSearch);
+      window.removeEventListener("hashchange", readAnchor);
     };
-  }, []);
+  }, [admin]);
 
   function collapse() {
     setCollapsed(!collapsed);
@@ -160,6 +179,21 @@ export function ProductFrame({
 
   function navItem(item: Destination, close?: () => void, short = item.label) {
     const Icon = icons[item.id];
+    if (item.href.startsWith("#")) {
+      return (
+        <a
+          key={item.id}
+          href={item.href}
+          aria-current={sectionAnchor === item.href ? "location" : undefined}
+          aria-label={item.label}
+          title={item.label}
+          onClick={close}
+        >
+          <Icon size={21} aria-hidden="true" />
+          <span>{short}</span>
+        </a>
+      );
+    }
     return (
       <Link
         key={item.id}

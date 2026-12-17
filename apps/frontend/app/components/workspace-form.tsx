@@ -12,6 +12,8 @@ export function WorkspaceForm({
   success,
   children,
   compact = false,
+  icon,
+  iconOnly = false,
 }: {
   action: (
     state: WorkspaceActionState,
@@ -22,6 +24,8 @@ export function WorkspaceForm({
   success: string;
   children?: ReactNode;
   compact?: boolean;
+  icon?: ReactNode;
+  iconOnly?: boolean;
 }) {
   const t = strings(locale);
   const [state, submit, pending] = useActionState(action, "idle");
@@ -41,10 +45,17 @@ export function WorkspaceForm({
       {children}
       <button
         type="submit"
-        className={compact ? "button secondary" : "button primary"}
+        className={
+          compact
+            ? `button secondary${iconOnly ? " bookmark-action" : ""}`
+            : "button primary"
+        }
         disabled={pending}
       >
-        {pending ? t.workspaceSaving : label}
+        {icon}
+        <span className={iconOnly ? "sr-only" : undefined}>
+          {pending ? t.workspaceSaving : label}
+        </span>
       </button>
       <p role={state === "success" || state === "idle" ? "status" : "alert"}>
         {!pending && messages[state]}

@@ -14,7 +14,7 @@ import {
 } from "../../../../lib/contracts";
 import { loadPosting } from "../../../../lib/data";
 import { strings } from "../../../../lib/i18n";
-import { pipelineCopy } from "../../../../lib/pipeline";
+import { applicationStage, pipelineCopy } from "../../../../lib/pipeline";
 import {
   displayDate,
   selectedPosting,
@@ -152,7 +152,10 @@ async function ApplicationList({
               <li key={item.posting_id} className="card workspace-card">
                 <VacancyHeading job={item} locale={locale} />
                 <p>
-                  <span className="tag">
+                  <span
+                    className="tag stage-chip"
+                    data-stage={applicationStage(item.status)}
+                  >
                     {t.applicationLabels[item.status]}
                   </span>{" "}
                   <time dateTime={item.applied_on}>

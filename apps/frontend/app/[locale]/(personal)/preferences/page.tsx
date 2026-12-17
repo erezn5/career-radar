@@ -48,7 +48,7 @@ async function PreferenceForm({ locale }: { locale: Locale }) {
       ],
     ] as const;
     return (
-      <section className="card workspace-card">
+      <section className="card workspace-card preferences-card">
         <p>{t.preferencesHelp}</p>
         <WorkspaceForm
           locale={locale}
@@ -66,24 +66,26 @@ async function PreferenceForm({ locale }: { locale: Locale }) {
               defaultValue={saved.titles.join(", ")}
             />
           </label>
-          {groups.map(([name, label, options, selected]) => (
-            <fieldset key={name} className="workspace-choices">
-              <legend>{label}</legend>
-              {options.map(([value, text]) => (
-                <label key={value}>
-                  <input
-                    type="checkbox"
-                    name={name}
-                    value={value}
-                    defaultChecked={(selected as readonly string[]).includes(
-                      value,
-                    )}
-                  />{" "}
-                  {text}
-                </label>
-              ))}
-            </fieldset>
-          ))}
+          <div className="preference-groups">
+            {groups.map(([name, label, options, selected]) => (
+              <fieldset key={name} className="workspace-choices">
+                <legend>{label}</legend>
+                {options.map(([value, text]) => (
+                  <label key={value}>
+                    <input
+                      type="checkbox"
+                      name={name}
+                      value={value}
+                      defaultChecked={(selected as readonly string[]).includes(
+                        value,
+                      )}
+                    />{" "}
+                    {text}
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </div>
         </WorkspaceForm>
       </section>
     );

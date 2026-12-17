@@ -1,0 +1,195 @@
+{
+  "results": [
+    {
+      "name": "desktop-sign-in-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Sign in",
+      "violations": []
+    },
+    {
+      "name": "desktop-explorer-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Job explorer",
+      "violations": []
+    },
+    {
+      "name": "desktop-recommendations-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Recommended for you",
+      "violations": []
+    },
+    {
+      "name": "desktop-saved-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Saved jobs",
+      "violations": []
+    },
+    {
+      "name": "desktop-career-profile-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Career profile",
+      "violations": []
+    },
+    {
+      "name": "desktop-preferences-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Preferences",
+      "violations": []
+    },
+    {
+      "name": "desktop-account-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Account",
+      "violations": []
+    },
+    {
+      "name": "desktop-operations-en-light",
+      "width": 1487,
+      "height": 1058,
+      "scrollWidth": 1487,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Operations workspace",
+      "violations": []
+    },
+    {
+      "name": "mobile-explorer-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "חיפוש משרות",
+      "violations": []
+    },
+    {
+      "name": "mobile-explorer-filters-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "חיפוש משרות",
+      "violations": []
+    },
+    {
+      "name": "mobile-job-detail-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "חיפוש משרות",
+      "violations": []
+    },
+    {
+      "name": "mobile-recommendations-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "מומלץ בשבילך",
+      "violations": []
+    },
+    {
+      "name": "mobile-saved-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "משרות שמורות",
+      "violations": []
+    },
+    {
+      "name": "mobile-career-profile-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "פרופיל מקצועי",
+      "violations": []
+    },
+    {
+      "name": "mobile-preferences-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "העדפות",
+      "violations": []
+    },
+    {
+      "name": "mobile-account-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "חשבון",
+      "violations": []
+    },
+    {
+      "name": "compact-sign-in-he-dark",
+      "width": 320,
+      "height": 700,
+      "scrollWidth": 320,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "כניסה",
+      "violations": []
+    },
+    {
+      "name": "mobile-operations-he-dark",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "direction": "rtl",
+      "theme": "dark",
+      "heading": "סביבת תפעול",
+      "violations": []
+    },
+    {
+      "name": "tablet-explorer-en-light",
+      "width": 820,
+      "height": 1024,
+      "scrollWidth": 820,
+      "direction": "ltr",
+      "theme": "light",
+      "heading": "Job explorer",
+      "violations": []
+    }
+  ],
+  "pageErrors": []
+}

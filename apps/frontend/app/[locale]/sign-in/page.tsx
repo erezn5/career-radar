@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowUpRight, Compass, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { loadAccount } from "../../../lib/account";
 import { strings } from "../../../lib/i18n";
@@ -50,27 +51,52 @@ export default async function SignIn({
       section="sign-in"
       alternate={`/${alternate}/sign-in?${actionQuery}`}
     >
-      <section className="card state account-card">
-        <h1>{t.signIn}</h1>
-        {query.status === "failed" ? (
-          <p role="alert">{t.signInFailed}</p>
-        ) : null}
-        {account.enabled && account.origin ? (
-          <form
-            method="post"
-            action={`${account.origin}/api/v1/auth/sign-in?locale=${locale}&${actionQuery}`}
-          >
-            <button className="button primary" type="submit">
-              {t.signInGoogle}
-            </button>
-          </form>
-        ) : (
-          <p role="alert">
-            {account.failed ? t.accountUnavailable : t.signInDisabled}
+      <div className="auth-layout">
+        <div className="auth-feature">
+          <Compass size={32} aria-hidden="true" />
+          <h2>
+            {locale === "he"
+              ? "הצעד הבא בקריירה שלכם"
+              : "Make your next career move."}
+          </h2>
+          <p>
+            {locale === "he"
+              ? "שמרו משרות מעניינות ועקבו אחר ההתקדמות שלכם במקום אחד."
+              : "Save promising roles and keep your application progress in one place."}
           </p>
-        )}
-        <Link href={`/${locale}/jobs`}>{t.browseAsGuest}</Link>
-      </section>
+        </div>
+        <section className="card account-card auth-form">
+          <span className="product-heading-icon" aria-hidden="true">
+            <ShieldCheck size={24} />
+          </span>
+          <h1>{t.signIn}</h1>
+          {query.status === "failed" ? (
+            <p role="alert">{t.signInFailed}</p>
+          ) : null}
+          {account.enabled && account.origin ? (
+            <form
+              method="post"
+              action={`${account.origin}/api/v1/auth/sign-in?locale=${locale}&${actionQuery}`}
+            >
+              <button className="button primary" type="submit">
+                {t.signInGoogle}
+              </button>
+            </form>
+          ) : (
+            <p role="alert">
+              {account.failed ? t.accountUnavailable : t.signInDisabled}
+            </p>
+          )}
+          <Link className="auth-link" href={`/${locale}/jobs`}>
+            {t.browseAsGuest}
+            <ArrowUpRight
+              size={16}
+              className="directional"
+              aria-hidden="true"
+            />
+          </Link>
+        </section>
+      </div>
     </Shell>
   );
 }

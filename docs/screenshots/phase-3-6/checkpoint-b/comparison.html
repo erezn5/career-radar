@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CareerRadar Checkpoint B — Design reference comparison</title>
+    <style>
+      :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #101a35; background: #f4f6fb; }
+      body { margin: 0; }
+      header, main { width: min(1480px, calc(100% - 32px)); margin-inline: auto; }
+      header { padding-block: 24px; }
+      h1, h2, p { margin: 0 0 10px; }
+      section { margin-bottom: 24px; padding: 18px; border: 1px solid #dbe3f1; border-radius: 14px; background: white; }
+      .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+      figure { min-width: 0; margin: 0; }
+      figcaption { margin-bottom: 8px; font-weight: 700; }
+      img { display: block; width: 100%; height: auto; border: 1px solid #dbe3f1; border-radius: 8px; }
+      a { color: #4338ca; }
+      @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>CareerRadar · Checkpoint B</h1>
+      <p>Original owner mockups beside actual screenshots captured from the running local synthetic application.</p>
+      <p><a href="http://127.0.0.1:3136/en">Open the running preview</a> · Screens are captured at 1487 × 1058 unless noted.</p>
+    </header>
+    <main>
+      <section>
+        <h2>Discover Jobs</h2>
+        <p>The split search and detail layout, compact filters, job summary, actions, source and matching preview follow the reference structure. Data and optional details remain those actually available from the synthetic backend.</p>
+        <div class="pair">
+          <figure><figcaption>Original design reference</figcaption><img src="../../../../docs%202/design-references/phase-3-6/03-job-explorer.png" alt="Original Discover Jobs design reference" /></figure>
+          <figure><figcaption>Running application · English · light</figcaption><img src="desktop-explorer-en-light.png" alt="CareerRadar Discover Jobs captured from the running application" /></figure>
+        </div>
+      </section>
+      <section>
+        <h2>Recommended for You</h2>
+        <p>The bilingual recommendation banner, violet intelligence treatment, compatibility ring, skill evidence, unknown requirements and progressive explanation follow the reference. Only eligible results computed from the current confirmed profile are shown.</p>
+        <div class="pair">
+          <figure><figcaption>Original design reference</figcaption><img src="../../../../docs%202/design-references/phase-3-6/04-recommendations.png" alt="Original recommendations design reference" /></figure>
+          <figure><figcaption>Running application · English · light</figcaption><img src="desktop-recommendations-en-light.png" alt="CareerRadar recommendations captured from the running application" /></figure>
+        </div>
+      </section>
+      <section>
+        <h2>Admin Control Plane</h2>
+        <p>The health strip, colored operational cards, activity/source-health panels and source-issue table follow the reference hierarchy. Sample-only trends, fabricated source states and controls absent from the read-only API are intentionally omitted; this screen uses persisted synthetic records.</p>
+        <div class="pair">
+          <figure><figcaption>Original design reference</figcaption><img src="../../../../docs%202/design-references/phase-3-6/05-admin-control-plane.png" alt="Original admin control-plane design reference" /></figure>
+          <figure><figcaption>Running application · English · light</figcaption><img src="desktop-operations-en-light.png" alt="CareerRadar admin workspace captured from the running application" /></figure>
+        </div>
+      </section>
+      <section>
+        <h2>Hebrew mobile verification · 390 × 844 · dark</h2>
+        <div class="pair">
+          <figure><figcaption>Discover Jobs</figcaption><img src="mobile-explorer-he-dark.png" alt="Hebrew mobile job explorer in dark mode" /></figure>
+          <figure><figcaption>Admin Control Plane</figcaption><img src="mobile-operations-he-dark.png" alt="Hebrew mobile admin workspace in dark mode" /></figure>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
