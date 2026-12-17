@@ -6,12 +6,14 @@ import {
   ChevronRight,
   Compass,
   Flag,
+  MapPin,
   Search,
   Send,
   Sparkles,
+  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { loadAccount } from "../../lib/account";
 import { categories } from "../../lib/contracts";
 import { loadOverview } from "../../lib/data";
@@ -42,6 +44,8 @@ function homeCopy(locale: Locale) {
         nextInterview: "להמשך מעקב אחר הראיון",
         review: "לבדיקת ההצעה",
         nextSaved: "לעיון במשרות ששמרתם",
+        greeting: "שלום",
+        glance: "הקריירה שלכם במבט אחד",
       }
     : {
         welcome: "Make your next career move.",
@@ -50,19 +54,31 @@ function homeCopy(locale: Locale) {
         nextInterview: "Review your interview",
         review: "Review your offer",
         nextSaved: "Review your saved jobs",
+        greeting: "Welcome",
+        glance: "Your career at a glance",
       };
 }
 
-async function PersonalSignals({ locale }: { locale: Locale }) {
+const loadPersonalSignals = cache(() =>
+  Promise.all([
+    loadSaved().catch(() => null),
+    loadApplications(0).catch(() => null),
+  ]),
+);
+
+async function PersonalSignals({
+  locale,
+  summary = false,
+}: {
+  locale: Locale;
+  summary?: boolean;
+}) {
   const copy = pipelineCopy(locale);
   const home = homeCopy(locale);
   const t = strings(locale);
-  const [saved, apps] = await Promise.all([
-    loadSaved().catch(() => null),
-    loadApplications(0).catch(() => null),
-  ]);
+  const [saved, apps] = await loadPersonalSignals();
   if (!saved || !apps)
-    return (
+    return summary ? null : (
       <p className="card state" role="status">
         {t.workspaceFailure}
       </p>
@@ -108,15 +124,8 @@ async function PersonalSignals({ locale }: { locale: Locale }) {
       : home.nextSaved;
   const stage =
     next && ("status" in next ? applicationStage(next.status) : "saved");
-  return (
-    <section className="signal-overview" aria-labelledby="dashboard-progress">
-      <div className="section-title">
-        <h2 id="dashboard-progress">{copy.yourProgress}</h2>
-        <Link href={`/${locale}/pipeline`}>
-          {copy.openPipeline}
-          <ArrowUpRight size={15} aria-hidden="true" />
-        </Link>
-      </div>
+  return !summary ? (
+    <section className="signal-overview" aria-label={home.glance}>
       <div className="signal-grid">
         {metrics.map(({ stage, icon: Icon, label, count, more }) => (
           <Link
@@ -125,22 +134,45 @@ async function PersonalSignals({ locale }: { locale: Locale }) {
             data-stage={stage}
             href={`/${locale}/pipeline?stage=${stage}`}
           >
-            <Icon size={20} className="signal-icon" aria-hidden="true" />
-            <ArrowUpRight
-              size={16}
-              className="signal-arrow"
-              aria-hidden="true"
-            />
-            <strong>
-              <bdi>
-                {new Intl.NumberFormat(locale).format(count)}
-                {more ? "+" : ""}
-              </bdi>
-            </strong>
-            <span>{label}</span>
+            <Icon size={23} className="signal-icon" aria-hidden="true" />
+            <span>
+              {label}
+              <strong>
+                <bdi>
+                  {new Intl.NumberFormat(locale).format(count)}
+                  {more ? "+" : ""}
+                </bdi>
+              </strong>
+            </span>
           </Link>
         ))}
       </div>
+    </section>
+  ) : (
+    <section
+      className="dashboard-panel dashboard-progress"
+      aria-labelledby="dashboard-progress"
+    >
+      <div className="dashboard-panel-heading">
+        <TrendingUp size={21} aria-hidden="true" />
+        <h2 id="dashboard-progress">{copy.yourProgress}</h2>
+      </div>
+      <ul className="dashboard-progress-stages">
+        {metrics.slice(1).map(({ stage, icon: Icon, label, count, more }) => (
+          <li key={stage} data-stage={stage}>
+            <Link href={`/${locale}/pipeline?stage=${stage}`}>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+              <strong>
+                <bdi>
+                  {count}
+                  {more ? "+" : ""}
+                </bdi>
+              </strong>
+            </Link>
+          </li>
+        ))}
+      </ul>
       {next ? (
         <Link
           className="dashboard-next"
@@ -160,6 +192,10 @@ async function PersonalSignals({ locale }: { locale: Locale }) {
       ) : (
         <p className="dashboard-next muted">{copy.explorePrompt}</p>
       )}
+      <Link className="dashboard-cta" href={`/${locale}/pipeline`}>
+        {copy.openPipeline}
+        <ArrowUpRight size={15} aria-hidden="true" />
+      </Link>
     </section>
   );
 }
@@ -182,6 +218,7 @@ async function RecommendedSpotlight({ locale }: { locale: Locale }) {
       {first ? (
         <>
           <div className="spotlight-match">
+            <CompanyMark company={first.company} />
             <div>
               <Link
                 className="spotlight-job"
@@ -237,59 +274,13 @@ async function Opportunities({
   const copy = pipelineCopy(locale);
   const home = homeCopy(locale);
   const data = await loadOverview().catch(() => null);
-  if (!data) return <Failure locale={locale} href={`/${locale}`} />;
   const companies = new Map(
-    data.companies.map(({ slug, name }) => [slug, name]),
+    (data?.companies ?? []).map(({ slug, name }) => [slug, name]),
   );
   return (
     <div className="dashboard-lower">
-      <section
-        className="dashboard-panel discovery-panel"
-        aria-labelledby="dashboard-recent"
-      >
-        <div className="section-title">
-          <h2 id="dashboard-recent">{t.recent}</h2>
-          <Link href={jobsLink(locale, { sort: "newest" })}>
-            {home.browseAll}
-            <ArrowUpRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
-        {data.recent.length > 0 ? (
-          <ul className="dashboard-jobs">
-            {data.recent.slice(0, 5).map((job) => {
-              const company =
-                companies.get(job.company_slug) ?? job.company_slug;
-              return (
-                <li key={job.canonical_id}>
-                  <CompanyMark company={company} />
-                  <div>
-                    <Link
-                      href={jobsLink(locale, {}, job.posting_id) + "#details"}
-                    >
-                      <bdi>{job.title}</bdi>
-                    </Link>
-                    <p>
-                      <bdi>{company}</bdi>
-                      {job.locations.length > 0 && (
-                        <>
-                          {" "}
-                          · <bdi>{job.locations[0]}</bdi>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <time dateTime={job.canonical_discovered_at}>
-                    {displayDate(locale, job.canonical_discovered_at, true)}
-                  </time>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <Empty locale={locale} />
-        )}
-      </section>
-      <div className="dashboard-support">
+      <div className="dashboard-primary">
+        {signedIn && <PersonalSignals locale={locale} />}
         {signedIn && recommendationsEnabled() && (
           <Suspense
             fallback={<div className="dashboard-skeleton" aria-hidden="true" />}
@@ -297,6 +288,64 @@ async function Opportunities({
             <RecommendedSpotlight locale={locale} />
           </Suspense>
         )}
+        {!data ? (
+          <Failure locale={locale} href={`/${locale}`} />
+        ) : (
+          <section
+            className="dashboard-panel discovery-panel"
+            aria-labelledby="dashboard-recent"
+          >
+            <div className="section-title">
+              <h2 id="dashboard-recent">
+                <Compass size={20} aria-hidden="true" />
+                {t.recent}
+              </h2>
+              <Link href={jobsLink(locale, { sort: "newest" })}>
+                {home.browseAll}
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+            {data.recent.length > 0 ? (
+              <ul className="dashboard-jobs">
+                {data.recent.slice(0, 5).map((job) => {
+                  const company =
+                    companies.get(job.company_slug) ?? job.company_slug;
+                  return (
+                    <li key={job.canonical_id}>
+                      <CompanyMark company={company} />
+                      <div>
+                        <Link
+                          href={
+                            jobsLink(locale, {}, job.posting_id) + "#details"
+                          }
+                        >
+                          <bdi>{job.title}</bdi>
+                        </Link>
+                        <p>
+                          <bdi>{company}</bdi>
+                        </p>
+                        {job.locations[0] && (
+                          <p className="dashboard-location">
+                            <MapPin size={13} aria-hidden="true" />
+                            <bdi>{job.locations[0]}</bdi>
+                          </p>
+                        )}
+                      </div>
+                      <time dateTime={job.canonical_discovered_at}>
+                        {displayDate(locale, job.canonical_discovered_at, true)}
+                      </time>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <Empty locale={locale} />
+            )}
+          </section>
+        )}
+      </div>
+      <div className="dashboard-support">
+        {signedIn && <PersonalSignals locale={locale} summary />}
         {!signedIn && canSignIn && (
           <section className="dashboard-panel pipeline-invite">
             <h2>{copy.title}</h2>
@@ -310,28 +359,30 @@ async function Opportunities({
             </Link>
           </section>
         )}
-        <section className="dashboard-panel category-panel">
-          <div className="dashboard-panel-heading">
-            <Compass size={19} aria-hidden="true" />
-            <h2>{t.categories}</h2>
-          </div>
-          <ul>
-            {categories
-              .filter((category) => data.categories[category])
-              .map((category) => (
-                <li key={category}>
-                  <Link href={jobsLink(locale, { category })}>
-                    {t.categoryLabels[category]}
-                    <ChevronRight
-                      className="directional"
-                      size={14}
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              ))}
-          </ul>
-        </section>
+        {data && (
+          <section className="dashboard-panel category-panel">
+            <div className="dashboard-panel-heading">
+              <Compass size={19} aria-hidden="true" />
+              <h2>{t.categories}</h2>
+            </div>
+            <ul>
+              {categories
+                .filter((category) => data.categories[category])
+                .map((category) => (
+                  <li key={category}>
+                    <Link href={jobsLink(locale, { category })}>
+                      {t.categoryLabels[category]}
+                      <ChevronRight
+                        className="directional"
+                        size={14}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -350,7 +401,17 @@ export default async function Page({ params }: LocaleParams) {
       <div className="discovery-dashboard">
         <section className="dashboard-hero">
           <div className="hero-copy">
-            <h1>{signedIn ? copy.welcome : t.welcome}</h1>
+            <h1>
+              {signedIn && account.user?.display_name ? (
+                <>
+                  {copy.greeting}, <bdi>{account.user.display_name}</bdi>
+                </>
+              ) : signedIn ? (
+                copy.welcome
+              ) : (
+                t.welcome
+              )}
+            </h1>
             <p>{signedIn ? copy.intro : t.intro}</p>
             <form
               action={jobsLink(locale)}
@@ -375,13 +436,7 @@ export default async function Page({ params }: LocaleParams) {
             </form>
           </div>
         </section>
-        {signedIn && (
-          <Suspense
-            fallback={<div className="dashboard-skeleton" aria-hidden="true" />}
-          >
-            <PersonalSignals locale={locale} />
-          </Suspense>
-        )}
+        {signedIn && <h2 className="dashboard-section-title">{copy.glance}</h2>}
         <Suspense
           fallback={<div className="dashboard-skeleton" aria-hidden="true" />}
         >

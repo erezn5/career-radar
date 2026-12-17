@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radar,
+  Search,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -21,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Locale } from "../../lib/search";
+import { jobsLink, type Locale } from "../../lib/search";
 import { strings } from "../../lib/i18n";
 
 const icons = {
@@ -82,6 +83,12 @@ export function ProductFrame({
         account: "תפריט חשבון",
         workspace: "הקריירה שלי",
         explore: "חיפוש והמלצות",
+        searchJobs: "חיפוש משרות, חברות או כישורים",
+        dock: "ניווט מהיר",
+        shortJobs: "חיפוש",
+        shortRecommendations: "מומלץ",
+        shortPipeline: "מעקב",
+        shortProfile: "פרופיל",
       }
     : {
         open: "Open navigation",
@@ -92,6 +99,12 @@ export function ProductFrame({
         account: "Account menu",
         workspace: "My career",
         explore: "Discovery",
+        searchJobs: "Search jobs, companies, or skills",
+        dock: "Quick navigation",
+        shortJobs: "Discover",
+        shortRecommendations: "Recommended",
+        shortPipeline: "Pipeline",
+        shortProfile: "Profile",
       };
   const drawer = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -129,7 +142,7 @@ export function ProductFrame({
     window.localStorage.setItem("careerradar-theme", next);
   }
 
-  function navItem(item: Destination, close?: () => void) {
+  function navItem(item: Destination, close?: () => void, short = item.label) {
     const Icon = icons[item.id];
     return (
       <Link
@@ -141,7 +154,7 @@ export function ProductFrame({
         onClick={close}
       >
         <Icon size={19} aria-hidden="true" />
-        <span>{item.label}</span>
+        <span>{short}</span>
       </Link>
     );
   }
@@ -232,7 +245,34 @@ export function ProductFrame({
               <Menu size={23} aria-hidden="true" />
             </button>
             <div className="product-mobile-brand">{brand()}</div>
-            <span className="product-crumb">{label}</span>
+            {admin ? (
+              <span className="product-crumb">{label}</span>
+            ) : (
+              <form
+                className="product-search"
+                action={jobsLink(locale)}
+                method="get"
+              >
+                <button
+                  type="submit"
+                  className="product-icon"
+                  aria-label={copy.searchJobs}
+                >
+                  <Search size={18} aria-hidden="true" />
+                </button>
+                <label className="sr-only" htmlFor="product-search">
+                  {copy.searchJobs}
+                </label>
+                <input
+                  id="product-search"
+                  name="q"
+                  type="search"
+                  dir="auto"
+                  placeholder={copy.searchJobs}
+                  maxLength={120}
+                />
+              </form>
+            )}
           </div>
           <div className="product-tools">
             <button
@@ -268,10 +308,17 @@ export function ProductFrame({
                 >
                   <summary
                     className="product-icon"
-                    aria-label={copy.account}
+                    aria-label={
+                      account.name
+                        ? `${account.name}, ${copy.account}`
+                        : copy.account
+                    }
                     title={copy.account}
                   >
                     <CircleUserRound size={20} aria-hidden="true" />
+                    {account.name && (
+                      <bdi className="product-account-name">{account.name}</bdi>
+                    )}
                     <ChevronDown size={13} aria-hidden="true" />
                   </summary>
                   <div>
@@ -330,13 +377,33 @@ export function ProductFrame({
         </div>
       </dialog>
       {!admin && (
-        <nav className="product-dock" aria-label={t.nav}>
+        <nav className="product-dock" aria-label={copy.dock}>
           {main
-            .filter((item) => item.id === "dashboard" || item.id === "jobs")
-            .map((item) => navItem(item))}
+            .filter((item) => item.id !== "dashboard" || !account.signedIn)
+            .map((item) =>
+              navItem(
+                item,
+                undefined,
+                item.id === "jobs"
+                  ? copy.shortJobs
+                  : item.id === "recommended"
+                    ? copy.shortRecommendations
+                    : undefined,
+              ),
+            )}
           {workspace
             .filter((item) => item.id === "pipeline")
-            .map((item) => navItem(item))}
+            .map((item) => navItem(item, undefined, copy.shortPipeline))}
+          {account.signedIn && (
+            <Link
+              href={`/${locale}/profile`}
+              aria-current={account.active ? "page" : undefined}
+              aria-label={copy.shortProfile}
+            >
+              <CircleUserRound size={19} aria-hidden="true" />
+              <span>{copy.shortProfile}</span>
+            </Link>
+          )}
         </nav>
       )}
     </div>

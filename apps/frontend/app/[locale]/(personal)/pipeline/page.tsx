@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Columns3, Compass, List, Move } from "lucide-react";
+import { Columns3, Compass, List, Search } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import {
   workspaceEnabled,
 } from "../../../../lib/workspace";
 import { CareerPipeline } from "../../../components/career-pipeline";
+import { ExplorerFilters } from "../../../components/explorer-filters";
 import { Shell } from "../../../components/shell";
 import { WorkspaceFailure } from "../../../components/personal-page";
 import { Loading } from "../../../components/states";
@@ -81,42 +82,53 @@ async function Pipeline({
               </Link>
             ))}
           </nav>
-          <form method="get" action={base}>
-            <input type="hidden" name="view" value={view} />
-            <label className="field">
-              <span className="sr-only">{copy.search}</span>
-              <input
-                name="q"
-                type="search"
-                defaultValue={term}
-                key={term}
-                maxLength={120}
-                placeholder={copy.search}
-              />
-            </label>
-            <label className="field">
-              <span className="sr-only">{copy.stageFilter}</span>
-              <select name="stage" defaultValue={stage ?? ""} key={stage ?? ""}>
-                <option value="">{copy.allStages}</option>
-                {stages.map((value) => (
-                  <option key={value} value={value}>
-                    {copy.stages[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="button secondary">
-              {t.applyFilters}
-            </button>
-          </form>
+          <ExplorerFilters
+            label={t.filters}
+            selected={Number(Boolean(stage)) + Number(Boolean(term))}
+            openOnMobile={view === "list"}
+          >
+            <form
+              method="get"
+              action={base}
+              role="search"
+              aria-label={copy.search}
+            >
+              <input type="hidden" name="view" value={view} />
+              <label className="field pipeline-search">
+                <Search size={17} aria-hidden="true" />
+                <span className="sr-only">{copy.search}</span>
+                <input
+                  name="q"
+                  type="search"
+                  defaultValue={term}
+                  key={term}
+                  maxLength={120}
+                  placeholder={copy.search}
+                />
+              </label>
+              <label className="field">
+                <span className="sr-only">{copy.stageFilter}</span>
+                <select
+                  name="stage"
+                  defaultValue={stage ?? ""}
+                  key={stage ?? ""}
+                >
+                  <option value="">{copy.allStages}</option>
+                  {stages.map((value) => (
+                    <option key={value} value={value}>
+                      {copy.stages[value]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="button secondary">
+                {t.applyFilters}
+              </button>
+            </form>
+          </ExplorerFilters>
         </div>
-        {view === "board" && (
-          <p className="pipeline-hint">
-            <Move size={15} aria-hidden="true" />
-            {copy.drag}
-          </p>
-        )}
         <CareerPipeline
+          key={stage ?? "all"}
           cards={[...(saved?.items ?? []), ...(apps?.items ?? [])]}
           locale={locale}
           scores={scores}

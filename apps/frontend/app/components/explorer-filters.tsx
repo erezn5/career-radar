@@ -6,22 +6,25 @@ export function ExplorerFilters({
   label,
   selected,
   children,
+  openOnMobile = false,
 }: {
   label: string;
   selected: number;
   children: ReactNode;
+  openOnMobile?: boolean;
 }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const layout = window.matchMedia("(min-width: 681px)");
     const sync = () => {
-      if (disclosure.current) disclosure.current.open = layout.matches;
+      if (disclosure.current)
+        disclosure.current.open = layout.matches || openOnMobile;
     };
     sync();
     layout.addEventListener("change", sync);
     return () => layout.removeEventListener("change", sync);
-  }, []);
+  }, [openOnMobile]);
 
   return (
     <details className="explorer-filters" ref={disclosure} open>

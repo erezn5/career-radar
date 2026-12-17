@@ -3,6 +3,7 @@
 import {
   DndContext,
   DragOverlay,
+  defaultDropAnimationSideEffects,
   MouseSensor,
   TouchSensor,
   pointerWithin,
@@ -12,13 +13,16 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import {
+  ArrowDownToLine,
   Bookmark,
   CalendarDays,
   CircleCheck,
   CircleX,
   Ellipsis,
   Flag,
+  MapPin,
   MessageSquare,
+  Move as MoveIcon,
   Plus,
   Send,
   Sparkles,
@@ -34,6 +38,7 @@ import {
   useTransition,
   type ReactNode,
   type FormEvent,
+  type RefObject,
 } from "react";
 import type {
   ApplicationInput,
@@ -180,6 +185,54 @@ const laneIcons = {
   closed: CircleX,
 };
 
+function useBoardEdgeScroll(
+  board: RefObject<HTMLDivElement | null>,
+  dragging: boolean,
+) {
+  useEffect(() => {
+    if (!dragging || !board.current) return;
+    const scroller = board.current;
+    let point: { x: number; y: number } | undefined;
+    let frame: number;
+
+    function track(event: MouseEvent | TouchEvent) {
+      const pointer = "touches" in event ? event.touches[0] : event;
+      if (pointer) point = { x: pointer.clientX, y: pointer.clientY };
+    }
+
+    function tick() {
+      if (point && scroller.scrollWidth > scroller.clientWidth) {
+        const { left, right, top, bottom } = scroller.getBoundingClientRect();
+        const edge = Math.min(52, scroller.clientWidth * 0.14);
+        if (
+          point.y >= top &&
+          point.y < bottom &&
+          point.x >= left &&
+          point.x <= right
+        ) {
+          const start = Math.max(0, 1 - (point.x - left) / edge);
+          const end = Math.max(0, 1 - (right - point.x) / edge);
+          if (start || end)
+            scroller.scrollBy({
+              left: (end - start) * 11,
+              behavior: "instant",
+            });
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    }
+
+    window.addEventListener("mousemove", track);
+    window.addEventListener("touchmove", track, { passive: true });
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("mousemove", track);
+      window.removeEventListener("touchmove", track);
+    };
+  }, [board, dragging]);
+}
+
 function CardTitle({
   card,
   locale,
@@ -305,6 +358,7 @@ function PipelineCard({
   score,
   view,
   pending,
+  arriving,
   onMove,
 }: {
   card: Card;
@@ -312,6 +366,7 @@ function PipelineCard({
   score?: number;
   view: "board" | "list";
   pending: boolean;
+  arriving: boolean;
   onMove: (card: Card, stage: Stage) => void;
 }) {
   const copy = pipelineCopy(locale);
@@ -338,6 +393,7 @@ function PipelineCard({
       data-posting={card.posting_id}
       data-draggable={draggable}
       data-dragging={drag.isDragging}
+      data-arriving={arriving}
       onMouseDown={(event) => {
         if (startFromChrome(event.target)) drag.listeners?.onMouseDown?.(event);
       }}
@@ -351,6 +407,7 @@ function PipelineCard({
         card.locations.length > 0 ||
         card.availability !== "available") && (
         <div className="pipeline-location">
+          {card.locations.length > 0 && <MapPin size={14} aria-hidden="true" />}
           <bdi>{card.locations.join(" · ")}</bdi>
           {card.availability !== "available" && (
             <span className="stage-chip" data-stage="closed">
@@ -382,7 +439,7 @@ function PipelineCard({
         )}
       </div>
       {(score !== undefined || row) && (
-        <span className="pipeline-score">
+        <span className="pipeline-score product-badge">
           {score === undefined ? (
             "—"
           ) : (
@@ -419,7 +476,8 @@ function Lane({
   active: boolean;
   children: ReactNode;
 }) {
-  const name = pipelineCopy(locale).stages[stage];
+  const copy = pipelineCopy(locale);
+  const name = copy.stages[stage];
   const Icon = laneIcons[stage];
   const drop = useDroppable({ id: stage });
   return (
@@ -438,11 +496,16 @@ function Lane({
           <h2 id={`pipeline-${stage}`}>{name}</h2>
         </div>
         <span>{count}</span>
+        <p>{copy.laneDescription[stage]}</p>
       </header>
-      <div className="lane-content">{children}</div>
       {active && eligible && drop.isOver && (
-        <div className="lane-drop-indicator" aria-hidden="true" />
+        <div className="lane-drop-indicator" aria-hidden="true">
+          <ArrowDownToLine size={22} />
+          <strong>{copy.dropHere}</strong>
+          <span>{name}</span>
+        </div>
       )}
+      <div className="lane-content">{children}</div>
     </section>
   );
 }
@@ -468,6 +531,11 @@ export function CareerPipeline({
     "idle",
   );
   const [draggedId, setDraggedId] = useState<string>();
+  const [arriving, setArriving] = useState<{ id: string; stage: Stage }>();
+  const [visibleStage, setVisibleStage] = useState<Stage>(filter ?? "saved");
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const board = useRef<HTMLDivElement>(null);
+  useBoardEdgeScroll(board, Boolean(draggedId));
   const [visible, changeStatus] = useOptimistic(
     cards,
     (base, update: { id: string; status: ApplicationStatus }) =>
@@ -498,6 +566,55 @@ export function CareerPipeline({
     blocked: copy.invalidDrop,
   };
   const shownStages = filter ? [filter] : stages;
+
+  useEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    function update() {
+      setReducedMotion(motion.matches);
+    }
+    update();
+    motion.addEventListener("change", update);
+    return () => motion.removeEventListener("change", update);
+  }, []);
+
+  function laneOffset(scroller: HTMLElement, lane: HTMLElement) {
+    const bounds = scroller.getBoundingClientRect();
+    const column = lane.getBoundingClientRect();
+    return locale === "he"
+      ? column.right - bounds.right
+      : column.left - bounds.left;
+  }
+
+  function jumpTo(stage: Stage) {
+    const scroller = board.current;
+    const lane = scroller?.querySelector<HTMLElement>(
+      `[data-stage="${stage}"]`,
+    );
+    if (!scroller || !lane) return;
+    scroller.scrollBy({
+      left: laneOffset(scroller, lane),
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
+  }
+
+  function updateVisibleStage() {
+    const scroller = board.current;
+    if (!scroller) return;
+    const lanes = Array.from(
+      scroller.querySelectorAll<HTMLElement>(".pipeline-column"),
+    );
+    const closest = lanes.reduce<HTMLElement | undefined>(
+      (near, lane) =>
+        !near ||
+        Math.abs(laneOffset(scroller, lane)) <
+          Math.abs(laneOffset(scroller, near))
+          ? lane
+          : near,
+      undefined,
+    );
+    const stage = stages.find((item) => item === closest?.dataset.stage);
+    if (stage) setVisibleStage(stage);
+  }
 
   useEffect(() => {
     if (result !== "idle" && focusNotice.current) status.current?.focus();
@@ -532,6 +649,7 @@ export function CareerPipeline({
       setConfirmation({ card });
     } else if (destination !== "saved") {
       const previous = card.status;
+      setArriving({ id: card.posting_id, stage: destination });
       finish(
         () => moveApplication(card.posting_id, previous, destination),
         { id: card.posting_id, status: destination },
@@ -563,6 +681,9 @@ export function CareerPipeline({
         view={view}
         score={card.canonical_id ? scores[card.canonical_id] : undefined}
         pending={pending}
+        arriving={
+          arriving?.id === card.posting_id && arriving.stage === cardStage(card)
+        }
         onMove={move}
       />
     );
@@ -574,6 +695,7 @@ export function CareerPipeline({
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      autoScroll={{ canScroll: (element) => element !== board.current }}
       accessibility={{
         announcements: {
           onDragStart: ({ active }) =>
@@ -622,50 +744,100 @@ export function CareerPipeline({
           </section>
         )
       ) : (
-        <div
-          className="pipeline-board"
-          data-filtered={Boolean(filter)}
-          data-active={Boolean(dragged)}
-          tabIndex={0}
-          role="region"
-          aria-label={`${copy.title} · ${copy.board}`}
-        >
-          {shownStages.map((stage) => {
-            const items = visible.filter((card) => cardStage(card) === stage);
-            const Icon = laneIcons[stage];
-            return (
-              <Lane
-                key={stage}
-                stage={stage}
-                count={items.length}
-                locale={locale}
-                eligible={eligible.includes(stage)}
-                active={Boolean(dragged)}
-              >
-                {items.length > 0 ? (
-                  items.map(renderCard)
-                ) : (
-                  <div className="pipeline-column-empty">
-                    <Icon size={20} aria-hidden="true" />
-                    <p>{copy.empty[stage]}</p>
-                    {stage === "saved" && (
-                      <Link href={jobsLink(locale)}>
-                        <Plus size={15} aria-hidden="true" />
-                        {t.explore}
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </Lane>
-            );
-          })}
-        </div>
+        <>
+          {!filter && (
+            <nav
+              className="pipeline-stage-nav"
+              aria-label={copy.stageNavigation}
+            >
+              {stages.map((stage) => {
+                const Icon = laneIcons[stage];
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    aria-current={visibleStage === stage ? "true" : undefined}
+                    data-stage={stage}
+                    onClick={() => jumpTo(stage)}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    {copy.stages[stage]}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          <p className="pipeline-hint" id="pipeline-drag-hint">
+            <MoveIcon size={15} aria-hidden="true" />
+            {copy.drag}
+          </p>
+          <div
+            ref={board}
+            className="pipeline-board"
+            data-filtered={Boolean(filter)}
+            data-active={Boolean(dragged)}
+            tabIndex={0}
+            role="region"
+            aria-label={`${copy.title} · ${copy.board}`}
+            aria-describedby="pipeline-drag-hint"
+            onScroll={updateVisibleStage}
+          >
+            {shownStages.map((stage) => {
+              const items = visible.filter((card) => cardStage(card) === stage);
+              const Icon = laneIcons[stage];
+              return (
+                <Lane
+                  key={stage}
+                  stage={stage}
+                  count={items.length}
+                  locale={locale}
+                  eligible={eligible.includes(stage)}
+                  active={Boolean(dragged)}
+                >
+                  {items.length > 0 ? (
+                    items.map(renderCard)
+                  ) : (
+                    <div className="pipeline-column-empty">
+                      <Icon size={20} aria-hidden="true" />
+                      <p>{copy.empty[stage]}</p>
+                      {stage === "saved" && (
+                        <Link href={jobsLink(locale)}>
+                          <Plus size={15} aria-hidden="true" />
+                          {t.explore}
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </Lane>
+              );
+            })}
+          </div>
+        </>
       )}
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay
+        zIndex={30}
+        dropAnimation={
+          reducedMotion
+            ? null
+            : {
+                duration: 185,
+                easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+                sideEffects: defaultDropAnimationSideEffects({
+                  styles: { active: { opacity: "0.45" } },
+                }),
+              }
+        }
+      >
         {dragged && (
           <div className="pipeline-drag-preview" aria-hidden="true">
             <CardTitle card={dragged} locale={locale} preview />
             {dragged.locations[0] && <bdi>{dragged.locations[0]}</bdi>}
+            <bdi>
+              {displayDate(
+                locale,
+                "status" in dragged ? dragged.applied_on : dragged.saved_at,
+              )}
+            </bdi>
           </div>
         )}
       </DragOverlay>

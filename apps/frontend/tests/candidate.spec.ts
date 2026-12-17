@@ -165,7 +165,7 @@ async function expectNoOverflow(page: Page) {
 async function accessible(page: Page) {
   const violations = (
     await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze()
   ).violations;
   expect(
@@ -175,6 +175,37 @@ async function accessible(page: Page) {
     })),
   ).toEqual([]);
   await expectNoOverflow(page);
+}
+
+async function expectPipelineEdgeScroll(
+  page: Page,
+  card: Locator,
+  rtl = false,
+) {
+  const original = page.viewportSize()!;
+  await page.setViewportSize({ width: 1060, height: original.height });
+  const board = page.locator(".pipeline-board");
+  await card.scrollIntoViewIfNeeded();
+  const cardBox = await card.locator(".pipeline-card-date").boundingBox();
+  const boardBox = await board.boundingBox();
+  if (!cardBox || !boardBox)
+    throw new Error("Expected a scrollable board and a visible card");
+  const x = cardBox.x + cardBox.width / 2;
+  const y = cardBox.y + cardBox.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(
+    rtl ? boardBox.x + 5 : boardBox.x + boardBox.width - 5,
+    y,
+    { steps: 14 },
+  );
+  await expect
+    .poll(() => board.evaluate((el) => Math.abs(el.scrollLeft)))
+    .toBeGreaterThan(30);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".pipeline-drag-preview")).toBeHidden();
+  await page.setViewportSize(original);
 }
 
 test("English dashboard, search results and browser health", async ({
@@ -1052,6 +1083,8 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   const menuTrigger = card.locator("[data-card-menu] > summary");
   const notice = page.locator(".pipeline-feedback").getByRole("status");
   if (!isMobile) {
+    await expectPipelineEdgeScroll(page, card);
+    await expect(lane("Saved")).toContainText(first.title);
     await dragCard(page, card, lane("Interview"));
     await expect(notice).toContainText("can’t move");
     await expect(lane("Saved")).toContainText(first.title);
@@ -1087,6 +1120,22 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   expect(duplicate.status()).toBe(409);
 
   await accessible(page);
+  if (isMobile) {
+    const shortcuts = page.getByRole("navigation", { name: "Jump to stage" });
+    const interview = shortcuts.getByRole("button", { name: "Interview" });
+    await interview.tap();
+    await expect(interview).toHaveAttribute("aria-current", "true");
+    await expect(lane("Interview")).toBeInViewport({ ratio: 0.65 });
+    const board = page.locator(".pipeline-board");
+    expect(
+      await lane("Interview").evaluate((el) => el.clientWidth),
+    ).toBeGreaterThan(260);
+    await expectNoOverflow(page);
+    await shortcuts.getByRole("button", { name: "Saved" }).tap();
+    await expect
+      .poll(() => board.evaluate((el) => el.scrollLeft))
+      .toBeLessThan(10);
+  }
   await capture(page, "pipeline-board-en");
   await page.getByRole("link", { name: "List", exact: true }).click();
   await expect(
@@ -1136,10 +1185,21 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(lane("הצעה")).toContainText(first.title);
   if (isMobile) {
+    const shortcuts = page.getByRole("navigation", { name: "מעבר לשלב" });
+    const offer = shortcuts.getByRole("button", { name: "הצעה" });
+    await offer.tap();
+    await expect(offer).toHaveAttribute("aria-current", "true");
+    await expect
+      .poll(() =>
+        page.locator(".pipeline-board").evaluate((el) => el.scrollLeft),
+      )
+      .toBeLessThan(-100);
     await menuTrigger.tap();
     await card.getByLabel("שלב חדש").selectOption("interview");
     await card.getByRole("button", { name: "העברה לשלב" }).tap();
   } else {
+    const savedCard = lane("נשמרו").locator(".pipeline-card").first();
+    await expectPipelineEdgeScroll(page, savedCard, true);
     await dragCard(page, card, lane("ראיון"));
   }
   await expect(lane("ראיון")).toContainText(first.title);
@@ -1226,6 +1286,13 @@ test("product navigation adapts to the viewport and retains the chosen theme", a
     await expect(shell).toHaveAttribute("data-collapsed", "true");
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(shell).toHaveAttribute("data-collapsed", "false");
+    const search = page.getByRole("searchbox", {
+      name: "Search jobs, companies, or skills",
+    });
+    await search.fill("backend");
+    await search.press("Enter");
+    await expect(page).toHaveURL(/\/en\/jobs\?q=backend/);
+    await page.goto("/en");
   }
   await page.getByRole("button", { name: "Dark theme" }).click();
   await expect(shell).toHaveAttribute("data-theme", "dark");
