@@ -32,6 +32,8 @@ async def register_source(
     board_key: str,
     region: Region,
     permission_reference: str,
+    *,
+    enabled: bool = False,
 ) -> CareerSource:
     key = checked_board_key(board_key)
     permission_reference = permission_reference.strip()
@@ -52,6 +54,7 @@ async def register_source(
             region=region,
             company_id=company.id,
             permission_reference=permission_reference,
+            enabled=enabled,
         )
         .on_conflict_do_nothing(constraint="uq_career_source_board")
     )

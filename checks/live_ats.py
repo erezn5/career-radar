@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
@@ -23,25 +23,15 @@ from careerradar.domain import (
 )
 from careerradar.logging import configure_logging
 from careerradar.models import CollectionRun, Company, Job, JobEvent
-from careerradar.providers.transport import create_http_client
+from careerradar.pilot import PilotAccess
+from careerradar.providers.transport import FetchError, create_http_client
 from careerradar.registry import register_company, register_source
-from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 POSTING_FIELDS = ("title", "locations", "description_html", "posting_url", "source_published_at")
-
-
-def loopback_settings(settings: Settings) -> Settings:
-    url = settings.postgres_url()
-    host_addresses = {"127.0.0.1": "127.0.0.1", "localhost": "127.0.0.1", "::1": "::1"}
-    if url.host not in host_addresses or {"host", "hostaddr", "service"} & url.query.keys():
-        raise ValueError("Use an empty, migrated PostgreSQL database on loopback")
-    local = url.update_query_dict({"hostaddr": host_addresses[url.host]})
-    return settings.model_copy(
-        update={"database_url": SecretStr(local.render_as_string(hide_password=False))}
-    )
+PILOT_START_LOCK = 5_001_001
 
 
 def timestamp(value: datetime | None) -> str | None:
@@ -144,16 +134,30 @@ async def verify_api(
 async def live_check(
     config: Settings, provider: Provider, board: str, region: Region, permission_reference: str
 ) -> dict[str, object]:
-    settings = loopback_settings(config)
+    access = PilotAccess(config)
+    access.check(provider, region, board, permission_reference)
+    settings = config.model_copy(
+        update={
+            "concurrency": 1,
+            "provider_requests_per_second": {
+                provider: min(
+                    config.provider_requests_per_second.get(provider, 2.0),
+                    access.approval.requests_per_second,
+                )
+            },
+        }
+    )
     engine = create_engine(settings)
     sessions = create_sessions(engine)
     try:
         async with sessions.begin() as session:
+            if not await session.scalar(select(func.pg_try_advisory_xact_lock(PILOT_START_LOCK))):
+                raise ValueError("Another contract check is claiming this pilot database")
             if await session.scalar(select(Company.id).limit(1)) is not None:
                 raise ValueError("Use an empty, migrated smoke-test database")
             await register_company(session, "live-check", "Live ATS Acceptance Check")
             source = await register_source(
-                session, "live-check", provider, board, region, permission_reference
+                session, "live-check", provider, board, region, permission_reference, enabled=True
             )
 
         evidence: list[dict[str, object]] = []
@@ -165,7 +169,7 @@ async def live_check(
             "runs": evidence,
             "result": "FAILED",
         }
-        app = create_app(settings)
+        app = create_app(settings, pilot_readback=True)
         async with (
             create_http_client(settings) as http,
             app.router.lifespan_context(app),
@@ -173,10 +177,22 @@ async def live_check(
                 transport=httpx.ASGITransport(app=app), base_url="http://local"
             ) as api,
         ):
-            collector = Collector(sessions, settings, http)
+            collector = Collector(sessions, settings, http, authorize=access.authorize)
             runs: list[CollectionRun] = []
             first: dict[str, Job] = {}
+            loop = asyncio.get_running_loop()
+            next_run = loop.time()
             for index in range(2):
+                while (remaining := next_run - loop.time()) > 0:
+                    access.check(provider, region, board, permission_reference)
+                    if (
+                        access.approval.expires_at - datetime.now(UTC)
+                    ).total_seconds() <= remaining:
+                        reports["failure"] = "Approval expires before the second snapshot"
+                        return reports
+                    await asyncio.sleep(min(remaining, 1))
+                access.check(provider, region, board, permission_reference)
+                next_run = loop.time() + access.approval.min_interval_seconds
                 (run,) = await collector.collect(Trigger.MANUAL, source.id)
                 runs.append(run)
                 jobs, events, report = await get_run_evidence(sessions, run)
@@ -282,7 +298,7 @@ def main(default_provider: Provider | None = None) -> int:
                 args.permission_reference,
             )
         )
-    except (SQLAlchemyError, ValueError, RuntimeError) as exc:
+    except (FetchError, SQLAlchemyError, ValueError, RuntimeError) as exc:
         report = {"result": "FAILED", "error_type": type(exc).__name__}
     print(json.dumps(report, indent=2))
     return int(report["result"] != "PASSED")

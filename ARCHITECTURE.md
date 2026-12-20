@@ -4,6 +4,13 @@ CareerRadar is a Python 3.13 monorepo. FastAPI serves read-only queries. A separ
 
 ## Collection flow
 
+At Checkpoint 5.0.1 the supported execution path for real data is the
+default-off manual contract harness with board-specific approval. The regular
+collection and scheduler commands fail closed. The harness keeps data in a
+dedicated local PostgreSQL database and verifies API readback in-process.
+The following flow describes the existing collector and lifecycle logic.
+[Pilot readiness and authorization](docs/phase-5-0-1-source-readiness.md)
+
 1. An operator registers a company and a permission-reviewed board. A source stores a provider, board key, region, and permission reference. Each provider constructs its own HTTPS endpoint from a validated board key and a fixed origin.
 2. The collector opens a run for each enabled source and captures its current revision. An asyncio semaphore limits concurrent sources. HTTP requests share a per-provider limiter within the process, with bounded timeouts, retries, jitter, and response size.
 3. Adapters implement `async collect(source: SourceSpec, http: ProviderHttp) -> CollectionResult`. Results carry normalized postings, a `complete`, `partial`, or `failed` verdict, and diagnostic codes. The result is complete only after all applicable pages and rows have passed validation. A partial result may contain individually verified jobs. An unexpected envelope, inconsistent count, invalid row, or ambiguous page sequence cannot supply absence evidence.

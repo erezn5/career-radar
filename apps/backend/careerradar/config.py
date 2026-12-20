@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 from urllib.parse import SplitResult, urlsplit
 
@@ -30,6 +31,8 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    live_pilot_enabled: bool = False
+    live_pilot_approval_file: Path | None = None
     job_intelligence_enabled: bool = False
     admin_workspace_enabled: bool = False
     personal_workspace_enabled: bool = False

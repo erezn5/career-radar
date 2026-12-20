@@ -14,14 +14,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from careerradar.collector import Collector
 from careerradar.config import Settings
 from careerradar.db import create_engine, create_sessions
-from careerradar.domain import Provider, Region, RunStatus, Trigger
+from careerradar.domain import Provider, Region, Trigger
 from careerradar.intelligence.evaluation import evaluate, read_evaluation
 from careerradar.intelligence.fixtures import load_fixture, local_fixture_settings, read_fixture
 from careerradar.intelligence.projection import rebuild_intelligence
 from careerradar.intelligence.quality import quality_report
 from careerradar.logging import configure_logging
 from careerradar.models import Company
-from careerradar.providers.transport import create_http_client
 from careerradar.recovery import approve_recovery
 from careerradar.registry import register_company, register_source
 
@@ -40,7 +39,7 @@ def parser() -> argparse.ArgumentParser:
     source.add_argument("board_key")
     source.add_argument("--region", type=Region, choices=list(Region), default=Region.GLOBAL)
     source.add_argument("--permission-reference", required=True)
-    collect = commands.add_parser("collect", help="Collect from enabled career boards")
+    collect = commands.add_parser("collect", help="Unavailable during manual pilot readiness")
     collect.add_argument("--source-id", type=UUID)
     approve = commands.add_parser("approve-recovery", help="Approve a reviewed anomalous snapshot")
     approve.add_argument("run_id", type=UUID)
@@ -61,7 +60,7 @@ def parser() -> argparse.ArgumentParser:
         "evaluate-intelligence", help="Evaluate labeled synthetic jobs and queries"
     )
     evaluate_command.add_argument("path", type=Path)
-    commands.add_parser("schedule", help="Run collection on a fixed delay")
+    commands.add_parser("schedule", help="Unavailable until the scheduled pilot is approved")
     serve = commands.add_parser("serve", help="Run the local read API")
     serve.add_argument("--port", type=int, default=8000)
     return root
@@ -79,6 +78,8 @@ async def run_scheduler(collector: Collector, interval: int) -> None:
 
 
 async def run(args: argparse.Namespace, settings: Settings) -> int:
+    if args.command in {"collect", "schedule"}:
+        raise ValueError("Use the approved manual contract check. Scheduled collection is disabled")
     intelligence_commands = {
         "load-intelligence-fixture",
         "rebuild-intelligence",
@@ -136,28 +137,6 @@ async def run(args: argparse.Namespace, settings: Settings) -> int:
                             raise ValueError("Fixture company not found")
                     summary = dict(await rebuild_intelligence(session, companies))
             print(json.dumps(summary))
-        elif args.command in {"collect", "schedule"}:
-            async with create_http_client(settings) as client:
-                collector = Collector(sessions, settings, client)
-                if args.command == "schedule":
-                    await run_scheduler(collector, settings.schedule_interval_seconds)
-                else:
-                    runs = await collector.collect(Trigger.MANUAL, args.source_id)
-                    print(
-                        json.dumps(
-                            [
-                                {
-                                    "id": str(run.id),
-                                    "source_id": str(run.source_id),
-                                    "status": run.status,
-                                    "observed_count": run.observed_count,
-                                    "diagnostics": run.diagnostics,
-                                }
-                                for run in runs
-                            ]
-                        )
-                    )
-                    return int(any(run.status is not RunStatus.SUCCEEDED for run in runs))
         else:
             raise ValueError("Unsupported CLI command")
     finally:

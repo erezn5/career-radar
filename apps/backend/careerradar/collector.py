@@ -3,6 +3,7 @@ import logging
 from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 from uuid import UUID
 
 import httpx
@@ -22,9 +23,13 @@ from careerradar.lifecycle import apply_jobs
 from careerradar.models import CareerSource, CollectionRun
 from careerradar.providers.common import Adapter
 from careerradar.providers.registry import ADAPTERS
-from careerradar.providers.transport import ProviderHttp
+from careerradar.providers.transport import FetchError, ProviderHttp
 
 logger = logging.getLogger(__name__)
+
+
+class CollectionAuthorization(Protocol):
+    def __call__(self, source: SourceSpec, reference: str, *, outbound: bool) -> None: ...
 
 
 class Collector:
@@ -34,10 +39,13 @@ class Collector:
         settings: Settings,
         client: httpx.AsyncClient,
         adapters: Mapping[Provider, Adapter] = ADAPTERS,
+        *,
+        authorize: CollectionAuthorization | None = None,
     ) -> None:
         self.sessions = sessions
         self.settings = settings
         self.adapters = adapters
+        self.authorize = authorize
         self.http = {provider: ProviderHttp(client, settings, provider) for provider in adapters}
         self.concurrency = asyncio.Semaphore(settings.concurrency)
 
@@ -85,6 +93,7 @@ class Collector:
                 raise ValueError("Source no longer exists")
             spec = SourceSpec(source.id, source.provider, source.board_key, source.region)
             revision = source.revision
+            reference = source.permission_reference
             run = CollectionRun(
                 source_id=source.id,
                 trigger=trigger,
@@ -100,7 +109,7 @@ class Collector:
         if not source.enabled:
             return run
 
-        result = await self._fetch(spec)
+        result = await self._fetch(spec, reference)
         try:
             run = await self._finish(run.id, source_id, revision, result)
         except Exception as exc:
@@ -133,20 +142,39 @@ class Collector:
         )
         return run
 
-    async def _fetch(self, spec: SourceSpec) -> CollectionResult:
+    def _authorize(self, spec: SourceSpec, reference: str, *, outbound: bool = False) -> None:
+        if self.authorize is None:
+            raise FetchError("pilot_authorization_required")
+        self.authorize(spec, reference, outbound=outbound)
+
+    async def _fetch(self, spec: SourceSpec, reference: str) -> CollectionResult:
         adapter = self.adapters.get(spec.provider)
         if adapter is None or spec.region not in adapter.regions:
             return CollectionResult.failed("unsupported_source")
         try:
+            self._authorize(spec, reference)
+            shared = self.http[spec.provider]
+            scoped = ProviderHttp(
+                shared.client,
+                self.settings,
+                spec.provider,
+                limiter=shared.limiter,
+                before_request=lambda: self._authorize(spec, reference, outbound=True),
+            )
             loop = asyncio.get_running_loop()
             deadline = loop.time() + self.settings.source_timeout_seconds
             async with asyncio.timeout_at(deadline):
-                result = await adapter.collect(spec, self.http[spec.provider])
+                result = await adapter.collect(spec, scoped)
                 if loop.time() >= deadline:
                     return CollectionResult.failed("source_timeout")
+                for code in result.diagnostics:
+                    if code.startswith("pilot_") or code in {"http_401", "http_403"}:
+                        return CollectionResult.failed(code)
                 return result
         except TimeoutError:
             return CollectionResult.failed("source_timeout")
+        except FetchError as exc:
+            return CollectionResult.failed(exc.code)
         except Exception as exc:
             logger.error(
                 "adapter_error",
@@ -194,7 +222,17 @@ class Collector:
                 run.status = RunStatus.SUPERSEDED
                 run.diagnostics.append("source_changed")
                 return run
-
+            try:
+                self._authorize(
+                    SourceSpec(source.id, source.provider, source.board_key, source.region),
+                    source.permission_reference,
+                )
+            except FetchError as exc:
+                run.status = RunStatus.FAILED
+                run.completeness = Completeness.FAILED
+                run.observed_count = 0
+                run.diagnostics = [exc.code]
+                return run
             if len(observed) != len(result.jobs):
                 run.completeness = Completeness.PARTIAL
                 run.diagnostics.append("duplicate_posting_id")

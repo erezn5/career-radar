@@ -69,6 +69,7 @@ from careerradar.models import (
     Company,
     Job,
 )
+from careerradar.pilot import is_pilot_database, pilot_database
 
 logger = logging.getLogger(__name__)
 
@@ -280,10 +281,17 @@ def create_app(
     *,
     oidc_transport: httpx.AsyncBaseTransport | None = None,
     oidc_authorize_url: str = GOOGLE_AUTHORIZE_URL,
+    pilot_readback: bool = False,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         config = settings or Settings()
+        if pilot_readback:
+            pilot_database(config)
+            if not config.live_pilot_enabled:
+                raise ValueError("Pilot readback requires the manual pilot opt-in")
+        elif config.live_pilot_enabled or is_pilot_database(config):
+            raise ValueError("The product API cannot serve the pilot database")
         configure_logging(config.log_level)
         admin_enabled = config.admin_workspace_enabled
         workspace_enabled = (
