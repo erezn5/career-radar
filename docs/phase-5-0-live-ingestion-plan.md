@@ -1,7 +1,8 @@
 # Phase 5.0 — Israeli technology job source discovery and authorized ingestion
 
-**Decision requested** — Approve the proposed scope and acceptance criteria for
-synthetic engineering. Each live board check, employer onboarding, and the
+**Status** — The plan and Checkpoint 5.0.1 synthetic engineering are
+owner-approved. The [acquisition review](phase-5-source-authorization-acquisition.md)
+sets current priorities. Each live board check, employer onboarding, and the
 scheduled pilot requires separate owner approval. Production remains **NO-GO**.
 
 **Baseline** — Phase 3.6 is integrated at
@@ -61,7 +62,7 @@ back to review. A successful HTTP response establishes reachability.
 | --- | --- |
 | Greenhouse | Reuse the public Job Board GET adapter for a source with documented written scope. An authorized customer sandbox or employer-controlled board is a candidate. Confirm permission for requests that include descriptions, temporary storage, and cadence. The documentation mentions possible rate limiting without a numeric allowance for this board. [Job Board API](https://docs.greenhouse.io/job-board) · [Sandbox guide](https://support.greenhouse.io/hc/en-us/articles/17053185557787-Use-a-sandbox) · [Customer agreement](https://www.greenhouse.com/master-subscription-agreement) |
 | Lever | The documentation permits third-party collection of published postings and names a Global example board. Temporary persistence, ongoing retention, and display remain separate review items. Confirm the exact board's region and request budget. [Postings API](https://github.com/lever/postings-api) · [Customer terms](https://www.lever.co/legal/terms-of-service) |
-| Ashby | The documented public board API is for a careers integration. Confirm the embed demo's API availability and temporary storage scope before any live check. The provisioned partner feed has employer opt-in and merits separate consideration for later scale, subject to agreement. [Public board API](https://developers.ashbyhq.com/docs/public-job-posting-api) · [Embed example](https://www.ashbyhq.com/job-board-embed-examples/application-form-only) · [Partner feeds](https://developers.ashbyhq.com/docs/dedicated-partner-job-feeds) · [Customer terms](https://www.ashbyhq.com/resources/terms) |
+| Ashby | Ashby explicitly does not support aggregation through the public Job Postings API. Use a provisioned opt-in partner feed or another approved documented route, subject to agreement. Keep the embed demo as documentation evidence. [Integration Partners](https://developers.ashbyhq.com/docs/integration-partners) · [Partner feeds](https://developers.ashbyhq.com/docs/dedicated-partner-job-feeds) |
 | Comeet / Spark Hire Recruit | Research only. The Careers API documents an organization credential flow and sample sandbox identifiers. Its partner Job Board API provides a dedicated feed after onboarding. Confirm the appropriate agreement and authorized storage, delisting, and cadence before considering an adapter. [Careers API](https://developers.comeet.com/reference/careers-api-overview) · [Job Board API](https://developers.comeet.com/reference/job-board-api-overview) · [API terms](https://recruit-support.sparkhire.com/hc/en-us/articles/40045047401371-Terms-of-Use-for-Comeet-API) |
 
 Greenhouse sandbox availability, the Lever demo documentation, and the Ashby

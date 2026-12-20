@@ -1,7 +1,9 @@
 # Checkpoint 5.0.1 — Israeli source discovery and pilot readiness
 
-**Decision** — Engineering is ready for review using synthetic data. The live
-contract check and scheduled pilot are blocked pending exact-source approval.
+**Decision** — The owner approved Checkpoint 5.0.1 engineering using synthetic
+data. The live contract check and scheduled pilot remain blocked pending
+exact-source approval. Acquisition priorities below reflect the
+[source authorization review](phase-5-source-authorization-acquisition.md).
 Commercial use and production remain **NO-GO**.
 
 ## Ranked research registry
@@ -11,48 +13,53 @@ an employer-branded ATS page, or both. Where a Lever page was available only
 through the search index, the table records that limitation. A board key is
 copied from the observed ATS URL with its original case. The ranking favors
 a dedicated Israel board, then the strength of the employer/board evidence,
-existing adapter fit, and variety of technical roles. It measures fit for a
-small pilot. It does not represent market coverage.
+existing adapter fit, and variety of technical roles. The top two places are
+given to Lever leads because Lever explicitly supports third-party collection
+of published posts. The ranking measures fit for permission outreach and a
+small pilot.
 
 **Pending authorization** means a usable board identity is documented and the
 adapter fits on paper. **Research** means the board mapping or current access
 path still needs confirmation. **Unsupported** means the observed surface lacks
-a compatible adapter or fails existing validation. **Eligible** requires
+a compatible adapter or fails existing validation. **Partner route only**
+means the public board route is out of scope for aggregation and the employer
+must be approached through an approved provider channel. **Eligible** requires
 recorded board-specific permissions and separate owner approval.
 
 | Rank | Employer / official careers evidence | ATS, board key, region | Status and evidence |
 | ---: | --- | --- | --- |
-| 1 | [Bluevine](https://www.bluevine.com/careers) | Greenhouse `bluevineisrael`, Global | Pending. Dedicated [Israel board](https://job-boards.greenhouse.io/bluevineisrael) displayed four technology openings in Tel Aviv-Yafo at review. |
-| 2 | [Pagaya](https://pagaya.com/careers) | Greenhouse `pagayais`, Global | Pending. Dedicated [Israel board](https://job-boards.greenhouse.io/pagayais) displayed six openings in Tel Aviv. |
-| 3 | [Torq](https://torq.io/careers/) | Greenhouse `torq`, Global | Pending. [Board](https://job-boards.greenhouse.io/torq) lists Tel Aviv and overseas jobs. Requires full-board scope. |
-| 4 | [Gong](https://www.gong.io/careers) | Greenhouse `gongio`, Global | Pending. [Board](https://job-boards.greenhouse.io/gongio) covers multiple geographies, including Israel. |
-| 5 | [SafeBreach](https://www.safebreach.com/careers/) | Greenhouse `safebreach`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/safebreach) confirms the key. |
-| 6 | [Aidoc](https://www.aidoc.com/about/careers/) | Greenhouse `aidocmedical`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/aidocmedical) confirms the key. |
-| 7 | [Forter](https://www.forter.com/careers/) | Greenhouse `forter`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/forter) confirms the key. |
-| 8 | [Eleos Health](https://eleos.health/career/) | Greenhouse `eleoshealth`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/eleoshealth) confirms the key. |
-| 9 | [Apiiro](https://apiiro.com/careers) | Greenhouse `apiiro`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/apiiro) confirms the key. |
-| 10 | [Guidde](https://www.guidde.com/careers) | Greenhouse `guidde`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/guidde) confirms the key. |
-| 11 | [WalkMe](https://www.walkme.com/careers/) | Lever `walkme`, Global | Pending. [Tel Aviv board](https://jobs.lever.co/walkme/?location=Tel+Aviv) identifies the key on the Global jobs host. |
-| 12 | [Lendbuzz](https://www.lendbuzz.com/careers) | Lever `lendbuzz`, Global | Pending. [Tel Aviv board](https://jobs.lever.co/lendbuzz/?location=Tel+Aviv) identifies the key on the Global jobs host. |
-| 13 | [Finout](https://www.finout.io/careers) | Ashby `finout`, Global | Pending. [Hosted board](https://jobs.ashbyhq.com/finout) and indexed Israeli role evidence. |
-| 14 | [4M Analytics](https://www.4manalytics.com/careers) | Ashby `4m`, Global | Pending. An indexed [employer-branded Israeli posting](https://jobs.ashbyhq.com/4m/2cafc3df-f570-4ecc-a2ce-47069976e81c) establishes the key. Direct fallback to the HTML board root was inconclusive in the research tool. |
-| 15 | [PointFive](https://www.pointfive.co/careers) | Ashby `pointfive`, Global | Pending. [Hosted board](https://jobs.ashbyhq.com/pointfive) and indexed Israeli role evidence. |
-| 16 | [Nexxen](https://nexxen.com/careers/) | Ashby `nexxen`, Global | Pending. [Hosted board](https://jobs.ashbyhq.com/nexxen) and indexed Israeli role evidence. |
-| 17 | [Stigg careers board](https://jobs.ashbyhq.com/stigg) | Ashby `stigg`, Global | Pending. Employer-branded board and indexed Israeli role evidence. |
-| 18 | [Irregular careers board](https://jobs.ashbyhq.com/irregular) | Ashby `irregular`, Global | Pending. Employer-branded board and indexed Israeli role evidence. |
-| 19 | [Harmony careers board](https://jobs.ashbyhq.com/harmony) | Ashby `harmony`, Global | Pending. Employer-branded board and indexed Israeli role evidence. |
-| 20 | [Enclave careers board](https://jobs.ashbyhq.com/enclave) | Ashby `enclave`, Global | Pending. Employer-branded board and indexed Israeli role evidence. |
+| 1 | [Lendbuzz](https://www.lendbuzz.com/careers) | Lever `lendbuzz`, Global | Pending. [Tel Aviv careers view](https://jobs.lever.co/lendbuzz/?location=Tel+Aviv). Confirm permission to temporarily normalize and retain full-board results. |
+| 2 | [WalkMe](https://www.walkme.com/careers/) | Lever `walkme`, Global | Pending. [Tel Aviv careers view](https://jobs.lever.co/walkme/?location=Tel+Aviv). Confirm who can sign for the board under [SAP ownership](https://news.sap.com/2024/09/sap-completes-walkme-acquisition/). |
+| 3 | [Bluevine](https://www.bluevine.com/careers) | Greenhouse `bluevineisrael`, Global | Pending. Dedicated [Israel board](https://job-boards.greenhouse.io/bluevineisrael) displayed four technology openings in Tel Aviv-Yafo at review. |
+| 4 | [Pagaya](https://pagaya.com/careers) | Greenhouse `pagayais`, Global | Pending. Dedicated [Israel board](https://job-boards.greenhouse.io/pagayais) displayed six openings in Tel Aviv. |
+| 5 | [Torq](https://torq.io/careers/) | Greenhouse `torq`, Global | Pending. [Board](https://job-boards.greenhouse.io/torq) lists Tel Aviv and overseas jobs. Requires full-board scope. |
+| 6 | [Gong](https://www.gong.io/careers) | Greenhouse `gongio`, Global | Pending. [Board](https://job-boards.greenhouse.io/gongio) covers multiple geographies, including Israel. |
+| 7 | [SafeBreach](https://www.safebreach.com/careers/) | Greenhouse `safebreach`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/safebreach) confirms the key. |
+| 8 | [Aidoc](https://www.aidoc.com/about/careers/) | Greenhouse `aidocmedical`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/aidocmedical) confirms the key. |
+| 9 | [Forter](https://www.forter.com/careers/) | Greenhouse `forter`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/forter) confirms the key. |
+| 10 | [Eleos Health](https://eleos.health/career/) | Greenhouse `eleoshealth`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/eleoshealth) confirms the key. |
+| 11 | [Apiiro](https://apiiro.com/careers) | Greenhouse `apiiro`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/apiiro) confirms the key. |
+| 12 | [Guidde](https://www.guidde.com/careers) | Greenhouse `guidde`, Global | Pending. [Employer-branded board](https://job-boards.greenhouse.io/guidde) confirms the key. |
+| 13 | [Finout](https://www.finout.io/careers) | Ashby `finout`, Global | Partner route only. [Hosted board](https://jobs.ashbyhq.com/finout) provides employer identity evidence. |
+| 14 | [4M Analytics](https://www.4manalytics.com/careers) | Ashby `4m`, Global | Partner route only. [Indexed employer-branded posting](https://jobs.ashbyhq.com/4m/2cafc3df-f570-4ecc-a2ce-47069976e81c) identifies the key. HTML board root was inconclusive. |
+| 15 | [PointFive](https://www.pointfive.co/careers) | Ashby `pointfive`, Global | Partner route only. [Hosted board](https://jobs.ashbyhq.com/pointfive) provides employer identity evidence. |
+| 16 | [Nexxen](https://nexxen.com/careers/) | Ashby `nexxen`, Global | Partner route only. [Hosted board](https://jobs.ashbyhq.com/nexxen) provides employer identity evidence. |
+| 17 | [Stigg careers board](https://jobs.ashbyhq.com/stigg) | Ashby `stigg`, Global | Partner route only. Employer-branded board and indexed Israeli role evidence. |
+| 18 | [Irregular careers board](https://jobs.ashbyhq.com/irregular) | Ashby `irregular`, Global | Partner route only. Employer-branded board and indexed Israeli role evidence. |
+| 19 | [Harmony careers board](https://jobs.ashbyhq.com/harmony) | Ashby `harmony`, Global | Partner route only. Employer-branded board and indexed Israeli role evidence. |
+| 20 | [Enclave careers board](https://jobs.ashbyhq.com/enclave) | Ashby `enclave`, Global | Partner route only. Employer-branded board and indexed Israeli role evidence. |
 | 21 | [BioCatch careers board lead](https://jobs.lever.co/biocatch?location=Tel-Aviv) | Lever candidate `biocatch`, Global | Research. Indexed employer-branded board. Reconfirm the current official route before proposing access. |
 | 22 | [Tonkean](https://www.tonkean.com/careers) | Lever candidate `tonkean`, Global | Research. [Indexed ATS board](https://jobs.lever.co/tonkean?location=Tel+Aviv) could not be independently reopened. |
 | 23 | [Zadara careers board lead](https://jobs.lever.co/Zadara?location=Tel+Aviv) | Lever candidate `Zadara`, Global | Research. Indexed employer-branded board. Reconfirm the current official route and the capitalized key. |
 | 24 | [monday.com](https://monday.com/careers) | Provider and key unverified | Research. Official careers page visible. No supported provider mapping verified. |
-| 25 | [Viz.ai](https://www.viz.ai/careers) | Ashby `viz.ai`, Global | Unsupported by the current reader. The [hosted board](https://jobs.ashbyhq.com/viz.ai) uses a dot, which the current key validator rejects. Defer any change until there is authorized demand. |
+| 25 | [Viz.ai](https://www.viz.ai/careers) | Ashby `viz.ai`, Global | Partner route only. The [public key](https://jobs.ashbyhq.com/viz.ai) also contains a dot that the existing public adapter rejects. |
 | 26 | [Wix](https://careers.wix.com/) | Employer-hosted surface with Oracle-labeled paths | Unsupported. The [official Tel Aviv surface](https://careers.wix.com/location/tel-aviv/all-teams) is visible. No compatible board key verified. |
-| 27 | [Mobileye](https://careers.mobileye.com/jobs) | Employer-hosted surface, underlying ATS unverified | Unsupported through the observed surface. No compatible key verified. |
-| 28 | [Check Point](https://www.checkpoint.com/careers/faq/) | Employer-hosted `cpcareers` surface, underlying ATS unverified | Unsupported through the [official Israel search](https://careers.checkpoint.com/index.php?a=search&fa%5B%5D=country_ss%3AIsrael&module=cpcareers&q=&sort=). No compatible key verified. |
+| 27 | [Mobileye](https://careers.mobileye.com/jobs) | Employer-hosted surface, underlying ATS unverified | Unsupported. No compatible board key verified on the observed surface. |
+| 28 | [Check Point](https://www.checkpoint.com/careers/faq/) | Employer-hosted `cpcareers` surface, underlying ATS unverified | Unsupported. No compatible key verified on the [official Israel search](https://careers.checkpoint.com/index.php?a=search&fa%5B%5D=country_ss%3AIsrael&module=cpcareers&q=&sort=). |
 
-**Totals** — 28 employers, 20 pending authorization (10 Greenhouse, 2 Lever,
-8 Ashby), 4 requiring more research, 4 unsupported, and 0 eligible for live
+**Totals** — 28 employers, 12 pending direct authorization (10 Greenhouse and
+2 Lever), 9 partner route only (Ashby), 4 requiring more research,
+3 unsupported, and 0 eligible for live
 collection. No ATS job-data API was called, no employer contacted, and no
 real vacancy records or payloads written to the project or database. The
 registry contains source metadata and a dated public-page observation.
@@ -63,26 +70,21 @@ registry contains source metadata and a dated public-page observation.
 | --- | --- | --- |
 | Greenhouse | Job Board GET uses the board token without application credentials. The API documents possible throttling but no numeric public GET limit for the candidate board. | Confirm employer authority and applicable terms for exactly two automated board reads, description fields, temporary full-board storage, retention, and request budget. [API](https://docs.greenhouse.io/job-board) · [Agreement](https://www.greenhouse.com/master-subscription-agreement) |
 | Lever | Published posts are on public Global and EU Postings APIs. The official documentation permits third-party scraping of published postings. | Confirm the exact region and board, permitted request cadence, and storage and expiry. Display or commercial redistribution requires its own rights. [Postings API](https://github.com/lever/postings-api) · [Terms](https://www.lever.co/legal/terms-of-service) |
-| Ashby | Public Job Postings API is keyed by board name and distinguishes listed postings from link-only postings. Employer opt-in feeds are a separate product. | Confirm API availability and authorized automation and storage for the exact board, plus scope for any future partner feed. [Public API](https://developers.ashbyhq.com/docs/public-job-posting-api) · [Partner feed](https://developers.ashbyhq.com/docs/dedicated-partner-job-feeds) · [Terms](https://www.ashbyhq.com/resources/terms) |
+| Ashby | Public Job Postings API is keyed by board name for careers-page use. Ashby explicitly does not support aggregators on that API. | Obtain provider agreement for a dedicated partner feed or another approved API route and employer opt-in. [Integration Partners](https://developers.ashbyhq.com/docs/integration-partners) · [Partner feed](https://developers.ashbyhq.com/docs/dedicated-partner-job-feeds) |
 
 ## First recommendation
 
-**Bluevine Israel**, Greenhouse Global, key `bluevineisrael`. A dedicated
-Israel board with a small, all-technical visible sample makes the first test
-easy to reconcile by hand. Greenhouse supplies an explicit total and the
-adapter already checks it. That combination gives a smaller scope than a
-global board and fewer pagination variables than a Lever board. Page
-availability and displayed counts are dated observations. JSON completeness
-and storage authorization remain unverified. [Bluevine careers](https://www.bluevine.com/careers)
-· [Israel board](https://job-boards.greenhouse.io/bluevineisrael)
+**Lendbuzz**, Lever Global, key `lendbuzz`, is the first permission request.
+WalkMe remains the Lever alternative. Bluevine Israel and Pagaya Israel are
+parallel Greenhouse candidates. Bluevine's dedicated Israel view remains the
+simplest technical board to reconcile if its permission arrives first.
+[Acquisition decision and outreach sequence](phase-5-source-authorization-acquisition.md#decision)
 
-The proposed authorization is two automated read-only Greenhouse Job Board
-GET snapshots of this exact board, permission to request descriptions and
-temporarily retain normalized full-board content in a dedicated loopback
-database, an agreed interval and request budget, and a cleanup deadline. Ask
-the owner for approval after documented employer/provider permission is
-available. If Bluevine declines or the board goes empty, Pagaya Israel is the
-next research candidate and needs its own review and approval.
+The pilot still requires authorization for two complete published-only board
+snapshots, including every GET needed for pagination and approved retries,
+sanitized descriptions and temporary normalized storage in the isolated
+database, a request budget, and a cleanup deadline. Record employer and
+provider scope and obtain owner approval before the first call.
 
 ## Manual contract runbook
 

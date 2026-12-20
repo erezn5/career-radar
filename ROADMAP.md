@@ -127,8 +127,10 @@ historical label audit remain open. See the
 
 The [implementation plan](docs/phase-5-0-live-ingestion-plan.md) is approved
 through source discovery and pilot readiness. [Checkpoint 5.0.1](docs/phase-5-0-1-source-readiness.md)
-records 28 employer leads and the synthetic-only authorization and isolation
-verification. Bluevine Israel is the recommended first Greenhouse source,
-pending documented permission and explicit board approval. Board acceptance,
-the scheduled pilot, commercial usage rights, and production each require
-separate evidence and approval. Production readiness remains **NO-GO**.
+records 28 employer leads and owner-approved synthetic authorization and
+isolation controls. The [acquisition review](docs/phase-5-source-authorization-acquisition.md)
+recommends Lendbuzz as the first Lever permission request and Bluevine Israel
+as the parallel Greenhouse fallback. Ashby leads require the partner route.
+Board acceptance, the scheduled pilot, commercial usage rights, and
+production each require separate evidence and approval. Production readiness
+remains **NO-GO**.
