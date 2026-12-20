@@ -264,12 +264,14 @@ async function RecommendedJobs({
                 {item.unknown_requirements[0] && (
                   <p className="recommendation-unknown">
                     <CircleHelp size={17} aria-hidden="true" />
-                    {copy.unknown}
-                    {" · "}
-                    <EvidenceSummary
-                      evidence={item.unknown_requirements[0]}
-                      locale={locale}
-                    />
+                    <span>
+                      {copy.unknown}
+                      {" · "}
+                      <EvidenceSummary
+                        evidence={item.unknown_requirements[0]}
+                        locale={locale}
+                      />
+                    </span>
                   </p>
                 )}
                 <details className="recommendation-evidence">

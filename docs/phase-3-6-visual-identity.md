@@ -96,9 +96,9 @@ Axe WCAG A and AA checks. The explorer layout was tested at 390, 768, and
 ownership, CSRF, non-cacheability, synthetic fixture scope, and the unchanged
 matching gates.
 
-- Python: 182 tests, including four migrations tests. The locked Ruff and mypy gates passed.
-- Frontend: 18 component and contract tests. TypeScript, ESLint, formatting, and the production build passed.
-- Playwright: 36 cases, including 20 with PostgreSQL, FastAPI, and Next.js.
+- Python: 182 tests, including four migration tests. The locked Ruff, format, and mypy gates passed.
+- Frontend: 18 component and contract tests. TypeScript, ESLint, formatting, and production build passed.
+- Playwright: 38 local desktop and mobile cases, including 20 with PostgreSQL, FastAPI, and Next.js. Remote CI passed 18 frontend browser cases and 20 full-stack cases.
 - Audits: 47 Python packages had no known vulnerabilities or adverse project statuses. npm reported no vulnerabilities. No dependencies or migrations were added.
 
 The first PR full-stack run passed both pipeline cases and exposed a duplicate
@@ -108,10 +108,37 @@ both destinations.
 
 Native dragging was verified on Chromium desktop. Touch users use the same
 status action through a native select. Performance with large personal
-workspaces and other browser engines remains unmeasured. Visual sign-off is
-required before merge. Production acceptance remains separate.
+workspaces and other browser engines remains unmeasured. The signed-in
+operations preview remains local and synthetic. Production acceptance remains
+separate.
+
+## Final stabilization
+
+Checkpoint A.1 and Checkpoint B received visual approval. The final pass
+restores the previously approved Lucide Radar brand mark, improves the
+localized CV picker while retaining the same native file input and upload
+request, and groups Hebrew recommendation helper text into a single
+wrapping unit. It also adds regressions for selected-file feedback and the
+Hebrew mobile card layout. No feature, API, dependency, matching, database,
+authorization, or persistence changes were made.
+
+- Backend CI: [run 64](https://github.com/erezn5/career-radar/actions/runs/50103210668) — success, 182 tests and dependency audit.
+- Frontend CI: [run 43](https://github.com/erezn5/career-radar/actions/runs/50103210626) — frontend and full-stack jobs succeeded; 18 browser tests and 20 full-stack tests.
+- Local verification: 182 backend tests; 18 frontend component tests; 38 Playwright desktop/mobile tests; Ruff, formatting, strict mypy, TypeScript, ESLint, Prettier, production build, and npm audit passed.
+- Accessibility capture: 19 settled screens, zero Axe WCAG 2.0/2.1/2.2 A/AA violations, no page errors, and no document horizontal overflow at tested viewports. These automated checks do not replace a manual accessibility audit.
+
+The final stabilization commit is on `feat/phase-3-6-career-pipeline`. PR #19 remains an open draft. No merge has been authorized or performed.
+
+React Doctor's changed-file scan reported 29 heuristic findings (score 62/100): mostly component-complexity and maintainability suggestions, with 2 interaction/accessibility heuristics. The card-level pointer handler supports the approved whole-surface drag interaction; the dialog click handler dismisses only backdrop clicks. Both paths are covered by browser tests and Axe checks. Async CV/profile handlers disable their controls while busy. The remaining date-initialization warning concerns the existing application-date defaults; no hydration errors appeared in browser verification. No broad component refactor was made in this stabilization pass.
 
 ## Final screenshot gallery
+
+The Checkpoint B captures include the final stabilized logo and CV picker and
+are the latest screenshots for the Explorer, recommendations, personal
+workspace, authentication, and operations pages. See the
+[side-by-side comparison against the three original design references](screenshots/phase-3-6/checkpoint-b/comparison.html),
+[complete Checkpoint B gallery](screenshots/phase-3-6/checkpoint-b/), and
+[browser/Axe results](screenshots/phase-3-6/checkpoint-b/browser-results.json).
 
 These are settled pages from the final Playwright run. English desktop captures
 use 1440 × 900. Mobile captures use 390 × 844.

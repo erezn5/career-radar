@@ -98,33 +98,18 @@
   white-space: nowrap;
 }
 .product-brand-mark {
-  position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
   flex: none;
-  inline-size: 2.85rem;
-  block-size: 2.85rem;
-  color: #7767ff;
-}
-.product-brand-mark::before,
-.product-brand-mark::after {
-  position: absolute;
-  content: "";
-  inset: 15% 6% 0;
-  border: 4px solid transparent;
-  border-block-start-color: currentColor;
-  border-radius: 50%;
-}
-.product-brand-mark::after {
-  inset: 36% 24% 4%;
-  color: light-dark(#295dd4, #61a5ff);
-}
-.product-brand-mark i {
-  position: absolute;
-  inset: 55% 39% auto;
-  inline-size: 22%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #269be4;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  color: #fff;
+  background: linear-gradient(145deg, #5b54f1 8%, #3434c1 72%);
+  border: 1px solid #7773ff;
+  border-radius: 11px;
+  box-shadow:
+    inset 0 1px 1px #fff5,
+    0 5px 17px #08072460;
 }
 .product-shell .product-nav {
   display: grid;
@@ -526,9 +511,9 @@
     inline-size: 1.9rem;
     block-size: 1.9rem;
   }
-  .product-mobile-brand .product-brand-mark::before,
-  .product-mobile-brand .product-brand-mark::after {
-    border-width: 3px;
+  .product-mobile-brand .product-brand-mark svg {
+    inline-size: 19px;
+    block-size: 19px;
   }
   .product-language,
   .product-signin {

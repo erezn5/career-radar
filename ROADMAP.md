@@ -94,12 +94,17 @@ separate gates. [Scoring and evaluation](docs/phase-4-1-job-matching.md).
 
 ## Phase 3.6 — Visual Identity and My Career Pipeline
 
-The local redesign brings job search and recent opportunities to the
-dashboard, adds an owner-scoped career pipeline with board and list views,
-and makes mobile filters collapsible. It also presents recommendations with
-clearer evidence and leads the operations dashboard with actionable issues.
-Visual sign-off is separate from engineering verification.
-[Design audit and verification](docs/phase-3-6-visual-identity.md)
+The visual redesign and final stabilization are complete for local synthetic
+review. It brings job search and recent opportunities to the dashboard, adds
+an owner-scoped career pipeline with board and list views, and presents
+recommendations and read-only operations in the shared design system. The
+approved radar logo is restored, the CV picker is localized, and Hebrew
+recommendation text wraps without splitting words. Backend boundaries and
+matching behavior are unchanged. Backend and frontend CI pass; PR #19 remains
+in draft pending explicit merge approval. Live-source, commercial-use, and
+production gates remain separate. See the
+[final design and acceptance report](docs/phase-3-6-visual-identity.md) and
+[Checkpoint B screenshot gallery](docs/screenshots/phase-3-6/checkpoint-b/).
 
 ## Phase 4.1.1 — Matching quality calibration
 

@@ -52,6 +52,8 @@ export async function PersonalPage({
     ["career-profile", t.careerProfile],
     ["recommended", t.recommended],
   ] as const;
+  const heading = sections.find(([route]) => route === section)?.[1];
+  if (!heading) notFound();
   const Icon = sectionIcons[section];
   const descriptions =
     locale === "he"
@@ -77,7 +79,7 @@ export async function PersonalPage({
     <Shell locale={locale} section={section}>
       <div className="personal-workspace" data-personal-section={section}>
         <ProductHeading
-          title={sections.find(([route]) => route === section)![1]}
+          title={heading}
           description={descriptions[section]}
           icon={Icon && <Icon size={24} />}
         />

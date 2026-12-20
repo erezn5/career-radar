@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Briefcase, FileUp, Plus } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import {
   categories,
   cvDraft,
@@ -164,6 +164,7 @@ export function CareerProfileForm({
 }) {
   const copy = profileCopy(locale);
   const t = strings(locale);
+  const cvFileId = useId();
   const nextKey = useRef(initial.profile.roles.length);
   const [saved, setSaved] = useState(initial);
   const [roles, setRoles] = useState<EditableRole[]>(
@@ -179,6 +180,7 @@ export function CareerProfileForm({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [noticeArea, setNoticeArea] = useState<"upload" | "edit">("upload");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [selectedFile, setSelectedFile] = useState("");
 
   function edit(facts: CvDraft["facts"], nextLabels: ProfileData["labels"]) {
     setRoles(facts.roles.map((role) => ({ ...role, key: nextKey.current++ })));
@@ -226,6 +228,7 @@ export function CareerProfileForm({
       setNotice("unavailable");
     } finally {
       form.reset();
+      setSelectedFile("");
       setBusy(null);
     }
   }
@@ -348,16 +351,28 @@ export function CareerProfileForm({
         </h2>
         <p>{copy.help}</p>
         <form className="workspace-form" onSubmit={extract}>
-          <label className="field">
-            {copy.file}
-            <input
-              type="file"
-              name="cv"
-              accept=".pdf,.docx"
-              required
-              aria-describedby="cv-size"
-              disabled={busy !== null}
-            />
+          <label className="field cv-file-field" htmlFor={cvFileId}>
+            <span>{copy.file}</span>
+            <span className="cv-file-dropzone">
+              <FileUp size={24} aria-hidden="true" />
+              <span className="cv-file-prompt">{copy.chooseFile}</span>
+              <span className="cv-file-name" aria-live="polite" dir="auto">
+                {selectedFile || copy.noFileSelected}
+              </span>
+              <input
+                id={cvFileId}
+                className="cv-file-input"
+                type="file"
+                name="cv"
+                accept=".pdf,.docx"
+                required
+                aria-describedby="cv-size"
+                disabled={busy !== null}
+                onChange={(event) =>
+                  setSelectedFile(event.currentTarget.files?.[0]?.name ?? "")
+                }
+              />
+            </span>
           </label>
           <p className="muted" id="cv-size">
             {copy.limit}{" "}

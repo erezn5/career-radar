@@ -409,6 +409,17 @@
   align-items: start;
   gap: 0.68rem;
 }
+.recommendation-heading > div {
+  min-inline-size: 0;
+}
+.recommendation-heading h2,
+.recommendation-grid .recommendation-unknown > span {
+  min-inline-size: 0;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+  text-wrap: pretty;
+}
 .recommendation-heading > div > p {
   color: var(--muted);
   font-weight: 640;
@@ -478,6 +489,9 @@
   display: flex;
   align-items: start;
   gap: 0.35rem;
+}
+.recommendation-grid .recommendation-unknown > span {
+  flex: 1 1 auto;
 }
 .recommendation-unknown svg {
   flex: none;
@@ -756,6 +770,73 @@
 }
 .profile-upload {
   background: linear-gradient(120deg, var(--surface), var(--accent-bg));
+}
+.profile-upload .cv-file-field {
+  gap: 0.5rem;
+  max-inline-size: 44rem;
+}
+.cv-file-dropzone {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  min-block-size: 4.35rem;
+  padding: 0.72rem 0.85rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.cv-file-dropzone > svg {
+  grid-row: span 2;
+  color: var(--brand);
+}
+.cv-file-prompt {
+  color: var(--brand);
+  font-weight: 720;
+}
+.cv-file-name {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-file-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cv-file-dropzone:focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-color: var(--brand);
+}
+.cv-file-dropzone:hover {
+  border-color: var(--brand);
+  background: var(--accent-bg);
+}
+.cv-file-dropzone:has(.cv-file-input:disabled) {
+  cursor: wait;
+  opacity: 0.68;
+}
+@media (max-width: 450px) {
+  .cv-file-dropzone {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cv-file-name {
+    grid-column: 2;
+  }
 }
 .profile-editor .profile-role,
 .preference-groups .workspace-choices {

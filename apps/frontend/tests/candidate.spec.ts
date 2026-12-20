@@ -783,17 +783,27 @@ test("@stack candidate reviews a CV, saves corrections, replaces a draft and del
     page.getByRole("heading", { name: "Career profile", level: 1 }),
   ).toBeVisible();
 
-  const file = page.getByLabel("CV file");
+  await expect(page.locator(".cv-file-field")).toHaveCount(1);
+  await page.getByRole("button", { name: "Add role" }).click();
+  await page.getByRole("button", { name: "Remove role" }).click();
+  const file = page.locator(".cv-file-input");
   await file.setInputFiles({
     name: "malformed.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\nsynthetic invalid body"),
   });
+  await expect
+    .poll(() =>
+      file.evaluate((input: HTMLInputElement) => input.files?.[0]?.name),
+    )
+    .toBe("malformed.pdf");
+  await expect(page.locator(".cv-file-name")).toHaveText("malformed.pdf");
   await page.getByRole("button", { name: "Extract profile" }).click();
   const upload = page.getByRole("region", { name: "Upload a CV" });
   await expect(upload.getByRole("alert")).toHaveText(
     "The file could not be read as a PDF or DOCX.",
   );
+  await expect(page.locator(".cv-file-name")).toHaveText("No file selected");
 
   await file.setInputFiles("../../tests/fixtures/cv/english-pdf.pdf");
   await page.getByRole("button", { name: "Extract profile" }).click();
@@ -820,12 +830,12 @@ test("@stack candidate reviews a CV, saves corrections, replaces a draft and del
 
   await page.getByRole("link", { name: "עברית" }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.locator(".cv-file-field")).toHaveCount(1);
   await expect(page.getByLabel("שם התפקיד").first()).toHaveValue(
     "Synthetic Staff Backend Engineer",
   );
-  await page
-    .getByLabel("קובץ קורות חיים")
-    .setInputFiles("../../tests/fixtures/cv/hebrew-docx.docx");
+  await file.setInputFiles("../../tests/fixtures/cv/hebrew-docx.docx");
+  await expect(page.locator(".cv-file-name")).toHaveText("hebrew-docx.docx");
   await page.getByRole("button", { name: "חילוץ פרטים לפרופיל" }).click();
   await expect(page.getByLabel("שם התפקיד").first()).toHaveValue("מנהלת מוצר");
   await accessible(page);
@@ -1019,12 +1029,17 @@ test("@stack recommends current profile matches with localized evidence and exis
     page.getByRole("complementary", { name: "Job details" }),
   ).toBeVisible();
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${backend}/he/recommended?sort=newest`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(
     page.getByRole("heading", { name: "מומלץ בשבילך", level: 1 }),
   ).toBeVisible();
   await expect(opportunity).toContainText("75/100");
+  await expect(
+    opportunity.locator(".recommendation-unknown > span"),
+  ).toBeVisible();
+  await expectNoOverflow(page);
   await accessible(page);
   await capture(page, "recommendations-he");
 });

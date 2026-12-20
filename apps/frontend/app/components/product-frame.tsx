@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Radar,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -240,7 +241,7 @@ export function ProductFrame({
         aria-label="CareerRadar"
       >
         <span className="product-brand-mark" aria-hidden="true">
-          <i />
+          <Radar size={23} strokeWidth={2.1} />
         </span>
         <bdi>CareerRadar</bdi>
       </Link>

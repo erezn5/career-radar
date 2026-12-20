@@ -35,7 +35,9 @@ These axe-core results cover the tested pages and rules; they do not constitute 
 
 ## Review state
 
-This is a local visual-acceptance checkpoint. Keep PR #19 in draft and do not merge. Await product-owner review of the running preview and comparison gallery before proceeding to final Checkpoint B acceptance.
+Checkpoint B received product-owner visual approval. Final Phase 3.6 stabilization is complete on the existing feature branch. PR #19 remains in draft and must not be merged until the owner explicitly approves merging.
+
+Final stabilization restored the approved radar mark, added the keyboard-focusable and bilingual CV selection surface without changing upload validation or persistence, and prevented text fragments in Hebrew recommendation notes from wrapping independently. See [the final Phase 3.6 acceptance report](phase-3-6-visual-identity.md) for final regression and CI evidence.
 
 ## Local preview
 
