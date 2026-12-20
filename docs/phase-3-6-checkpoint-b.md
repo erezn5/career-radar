@@ -24,7 +24,7 @@ The synthetic fixture currently contains one eligible recommendation and only a 
 - Frontend ESLint: passed with zero warnings.
 - Prettier check: passed.
 - Component tests: 18 passed.
-- Full-stack desktop/mobile Playwright: 38 passed, including PostgreSQL/FastAPI operations, candidate, recommendation, application, and viewport scenarios.
+- Desktop and mobile Playwright passed 38 cases, including 20 full-stack cases using PostgreSQL, FastAPI, and Next.js.
 - Backend deterministic, contract, migration, and integration suite against disposable PostgreSQL: 182 passed; one existing Authlib deprecation warning.
 - Backend Ruff: passed; format check: 109 files already formatted; strict mypy: 58 source files, no issues.
 - Dependency audit: `npm ci` reported 0 vulnerabilities across 220 packages.
@@ -41,4 +41,4 @@ Final stabilization restored the approved radar mark, added the keyboard-focusab
 
 ## Local preview
 
-The synthetic preview is left running at [http://127.0.0.1:3136/en](http://127.0.0.1:3136/en). Sign in using the local mock identity screen and choose **Fixture candidate** to view personal screens; choose **Fixture administrator** to view the read-only operations workspace. Backend: `http://127.0.0.1:8196`. Stop the preview with Ctrl+C in its running process. Its PostgreSQL volume is disposable local synthetic data.
+The synthetic preview is available at [http://127.0.0.1:3136/en](http://127.0.0.1:3136/en), with FastAPI on port `8199`. On the local mock sign-in screen, choose **Fixture candidate** for personal screens or **Fixture administrator** for read-only operations. Ctrl+C stops the launcher and removes the disposable synthetic database. See the [startup instructions](../README.md#run-the-complete-app-locally) to start a new preview.

@@ -22,7 +22,7 @@ captures show the two views it builds on.
 ## Visual concept
 
 Use cool neutral backdrops and navy text with blue for navigation and
-primary interactions. Emerald appears in the brand mark and positive states.
+primary interactions. The radar mark uses blue and violet. Emerald marks positive states.
 Violet identifies recommendations, amber identifies work in progress, and
 rose-red identifies errors and closed states. Text and status labels carry
 meaning independently of color. Light and dark palettes share the same
@@ -33,14 +33,14 @@ The dashboard puts search and discoveries above the fold and reserves the
 side column for personal progress, the gated recommendation preview, and job
 categories. The pipeline offers a board and list built from the same owner
 records. Cards show stable job references and keep dates, outcomes, and notes.
-The mobile board stacks columns with a native move control. A compact
-list remains available at every width.
+The mobile board scrolls horizontally, with stage navigation and a compact
+list available at every width.
 
 ## Pipeline architecture
 
-The browser uses native desktop HTML drag and drop and a keyboard- and
-touch-operable select and submit control. These actions share the same server
-path. A dialog confirms that a saved application was already submitted,
+The board uses dnd-kit for mouse and touch dragging, with a card preview,
+destination indicators, and edge scrolling. The Move control works with the
+keyboard and touch and shares the same server path. A dialog confirms that a saved application was already submitted,
 with a date. Closed stages require an explicit rejected or withdrawn outcome.
 
 Existing saved and application tables hold all state. Existing list endpoints
@@ -52,10 +52,10 @@ Existing history remains attached to its original posting ID.
 
 A status-only PATCH uses the existing workspace auth, browser-origin, and
 loopback checks. It compares the previous stage in the database and preserves
-the recorded application date and notes. The board refreshes from the server
-after a confirmed write. With a conflicting or failed response it keeps the
-prior visible state and exposes a reload action. No new dependency or schema
-migration is required.
+the recorded application date and notes. Ordinary stage moves show immediately
+and refresh from the server after a confirmed write. Failed updates roll back,
+and conflicts offer a reload to show the current persisted state. The
+pipeline uses the existing database schema.
 
 ## Before gallery
 
@@ -106,8 +106,8 @@ Hebrew sign-in label after mobile sign-out. The dashboard now labels its
 pipeline entry separately from primary navigation, and the regression checks
 both destinations.
 
-Native dragging was verified on Chromium desktop. Touch users use the same
-status action through a native select. Performance with large personal
+Drag and drop was verified on Chromium desktop and in mobile emulation. The
+Move control provides a keyboard and touch alternative. Performance with large personal
 workspaces and other browser engines remains unmeasured. The signed-in
 operations preview remains local and synthetic. Production acceptance remains
 separate.
@@ -122,10 +122,10 @@ wrapping unit. It also adds regressions for selected-file feedback and the
 Hebrew mobile card layout. No feature, API, dependency, matching, database,
 authorization, or persistence changes were made.
 
-- Backend CI: [run 64](https://github.com/erezn5/career-radar/actions/runs/50103210668) — success, 182 tests and dependency audit.
-- Frontend CI: [run 43](https://github.com/erezn5/career-radar/actions/runs/50103210626) — frontend and full-stack jobs succeeded; 18 browser tests and 20 full-stack tests.
-- Local verification: 182 backend tests; 18 frontend component tests; 38 Playwright desktop/mobile tests; Ruff, formatting, strict mypy, TypeScript, ESLint, Prettier, production build, and npm audit passed.
-- Accessibility capture: 19 settled screens, zero Axe WCAG 2.0/2.1/2.2 A/AA violations, no page errors, and no document horizontal overflow at tested viewports. These automated checks do not replace a manual accessibility audit.
+- Backend CI passed on stabilization commit `1709e7e`, with 182 tests and no known vulnerabilities or adverse project statuses across 47 packages. [Backend run 66](https://github.com/erezn5/career-radar/actions/runs/50631012042)
+- Frontend CI passed on the same commit, with 18 component and contract tests, 18 browser tests, 20 full-stack tests, and zero npm vulnerabilities. [Frontend run 45](https://github.com/erezn5/career-radar/actions/runs/50631012103)
+- Local checks passed for 182 backend tests, 18 frontend component tests, and 38 Playwright cases. Ruff, formatting, strict mypy, TypeScript, ESLint, Prettier, production build, and npm audit passed. Local Ruff excluded the unrelated untracked `interview.py`. CI ran on the complete tracked tree.
+- Axe reported zero WCAG 2.0/2.1/2.2 A/AA violations across 19 settled screens. No page errors or document overflow appeared at the sampled sizes. Full manual accessibility conformance remains unverified.
 
 The final stabilization commit is on `feat/phase-3-6-career-pipeline`. PR #19 remains an open draft. No merge has been authorized or performed.
 
@@ -133,15 +133,18 @@ React Doctor's changed-file scan reported 29 heuristic findings (score 62/100): 
 
 ## Final screenshot gallery
 
-The Checkpoint B captures include the final stabilized logo and CV picker and
-are the latest screenshots for the Explorer, recommendations, personal
-workspace, authentication, and operations pages. See the
+The refreshed Checkpoint B captures show the final radar logo and CV picker
+across the Explorer, recommendations, personal workspace, authentication, and
+operations pages. See the
 [side-by-side comparison against the three original design references](screenshots/phase-3-6/checkpoint-b/comparison.html),
 [complete Checkpoint B gallery](screenshots/phase-3-6/checkpoint-b/), and
 [browser/Axe results](screenshots/phase-3-6/checkpoint-b/browser-results.json).
 
-These are settled pages from the final Playwright run. English desktop captures
-use 1440 × 900. Mobile captures use 390 × 844.
+The refreshed gallery uses 1487 × 1058 for desktop, 820 × 1024 for tablet, and
+390 × 844 for mobile, with a compact sign-in capture at 320 × 700. The table below
+contains earlier Phase 3.6 captures. The approved dashboard and pipeline are also
+shown in the [reference alignment gallery](screenshots/phase-3-6/reference-alignment/)
+and [drag recording](screenshots/phase-3-6/reference-alignment/pipeline-drag.webm).
 
 | Screen | Desktop | Mobile |
 | --- | --- | --- |
