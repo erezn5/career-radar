@@ -1236,6 +1236,8 @@ test("@stack career pipeline moves and persists owner-scoped applications", asyn
     await dragCard(page, card, lane("ראיון"));
   }
   await expect(lane("ראיון")).toContainText(first.title);
+  // The card can move optimistically. Wait for the saved state before reloading.
+  await expect(notice).toHaveText("המעקב עודכן.");
   await page.reload();
   await expect(lane("ראיון")).toContainText(first.title);
   await expect(lane("נסגרו")).toContainText("נמשכה");
