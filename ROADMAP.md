@@ -94,17 +94,16 @@ separate gates. [Scoring and evaluation](docs/phase-4-1-job-matching.md).
 
 ## Phase 3.6 — Visual Identity and My Career Pipeline
 
-The visual redesign and final stabilization are complete for local synthetic
-review. It brings job search and recent opportunities to the dashboard, adds
-an owner-scoped career pipeline with board and list views, and presents
-recommendations and read-only operations in the shared design system. The
-approved radar logo is restored, the CV picker is localized, and Hebrew
-recommendation text wraps without splitting words. Backend boundaries and
-matching behavior are unchanged. Backend and frontend CI pass; PR #19 remains
-in draft pending explicit merge approval. Live-source, commercial-use, and
-production gates remain separate. See the
-[final design and acceptance report](docs/phase-3-6-visual-identity.md) and
-[Checkpoint B screenshot gallery](docs/screenshots/phase-3-6/checkpoint-b/).
+The owner approved final visuals, and [PR #19](https://github.com/erezn5/career-radar/pull/19)
+merged as `10af869c12e21501cce613c3562352751ef9e53f`. Phase 3.6 is accepted for
+local synthetic use. It delivers the redesigned candidate and operations
+experience, persistent board and list views for the career pipeline, and the
+final radar logo, localized CV picker, and Hebrew mobile text fixes.
+Post-merge CI passed 182 backend, 18 component and contract, 18 browser,
+and 20 full-stack tests. [Backend CI](https://github.com/erezn5/career-radar/actions/runs/50641640707)
+· [Frontend CI](https://github.com/erezn5/career-radar/actions/runs/50641640741)
+· [Design and acceptance report](docs/phase-3-6-visual-identity.md)
+· [Screenshot gallery](docs/screenshots/phase-3-6/checkpoint-b/).
 
 ## Phase 4.1.1 — Matching quality calibration
 
@@ -123,3 +122,15 @@ default. Bounded retrieval preserved the exhaustive top ten on the measured
 50,000-posting workloads. QA gaps and weak or unrelated results in the
 historical label audit remain open. See the
 [engineering and quality report](docs/phase-4-2-recommendations.md).
+
+## Phase 5.0 — Israeli technology job source discovery and ingestion
+
+The [implementation plan](docs/phase-5-0-live-ingestion-plan.md) is approved
+through source discovery and pilot readiness. [Checkpoint 5.0.1](docs/phase-5-0-1-source-readiness.md)
+records 28 employer leads and owner-approved synthetic authorization and
+isolation controls. The [acquisition review](docs/phase-5-source-authorization-acquisition.md)
+recommends Lendbuzz as the first Lever permission request and Bluevine Israel
+as the parallel Greenhouse fallback. Ashby leads require the partner route.
+Board acceptance, the scheduled pilot, commercial usage rights, and
+production each require separate evidence and approval. Production readiness
+remains **NO-GO**.

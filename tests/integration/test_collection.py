@@ -10,11 +10,20 @@ from careerradar.api import create_app
 from careerradar.collector import Collector
 from careerradar.domain import EventType, JobStatus, Provider, Region, RunStatus, Trigger
 from careerradar.models import CareerSource, CollectionRun, Job, JobEvent, RecoveryApproval
+from careerradar.providers.transport import FetchError
 from careerradar.recovery import approve_recovery
 from careerradar.registry import register_company, register_source
 from sqlalchemy import select
 
 pytestmark = pytest.mark.integration
+
+
+def allow_mock_requests(source, reference, *, outbound):
+    assert reference == "Fixture approval"
+
+
+def mock_collector(sessions, settings, http):
+    return Collector(sessions, settings, http, authorize=allow_mock_requests)
 
 
 def board(*ids, title=None):
@@ -35,7 +44,13 @@ async def setup_source(sessions, key="fixture"):
     async with sessions.begin() as session:
         await register_company(session, "fixture", "Fixture Ltd")
         return await register_source(
-            session, "fixture", Provider.GREENHOUSE, key, Region.GLOBAL, "Fixture approval"
+            session,
+            "fixture",
+            Provider.GREENHOUSE,
+            key,
+            Region.GLOBAL,
+            "Fixture approval",
+            enabled=True,
         )
 
 
@@ -57,7 +72,7 @@ async def test_greenhouse_round_trip_and_api_filters(postgres):
         return httpx.Response(200, json=board(1, 2, 3))
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        collector = Collector(sessions, settings, http)
+        collector = mock_collector(sessions, settings, http)
         (first_run,) = await collector.collect(Trigger.MANUAL, source.id)
         original, _ = await jobs_and_events(sessions)
         assert first_run.status == RunStatus.SUCCEEDED
@@ -129,7 +144,7 @@ async def test_closure_requires_safe_snapshots_and_reopen_preserves_history(post
         return httpx.Response(status, json=payload)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        collector = Collector(sessions, settings, http)
+        collector = mock_collector(sessions, settings, http)
 
         async def run():
             (result,) = await collector.collect(Trigger.MANUAL, source.id)
@@ -207,8 +222,8 @@ async def test_overlapping_snapshots_cannot_both_upsert_or_advance_absence(postg
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
             first, second = await asyncio.gather(
-                Collector(sessions, settings, http).collect(Trigger.MANUAL, source.id),
-                Collector(sessions, settings, http).collect(Trigger.SCHEDULED, source.id),
+                mock_collector(sessions, settings, http).collect(Trigger.MANUAL, source.id),
+                mock_collector(sessions, settings, http).collect(Trigger.SCHEDULED, source.id),
             )
         assert {first[0].status, second[0].status} == {RunStatus.SUCCEEDED, RunStatus.SUPERSEDED}
 
@@ -242,7 +257,7 @@ async def test_isolates_a_source_error_and_expires_interrupted_work(postgres):
         return httpx.Response(200, json=board(1))
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        results = await Collector(sessions, settings, http).collect(Trigger.SCHEDULED)
+        results = await mock_collector(sessions, settings, http).collect(Trigger.SCHEDULED)
     assert {run.source_id: run.status for run in results} == {
         good.id: RunStatus.SUCCEEDED,
         bad.id: RunStatus.FAILED,
@@ -261,10 +276,22 @@ async def test_registry_dispatches_each_provider_for_one_company(postgres):
     greenhouse = await setup_source(sessions)
     async with sessions.begin() as session:
         lever = await register_source(
-            session, "fixture", Provider.LEVER, "fixture", Region.EU, "Fixture approval"
+            session,
+            "fixture",
+            Provider.LEVER,
+            "fixture",
+            Region.EU,
+            "Fixture approval",
+            enabled=True,
         )
         ashby = await register_source(
-            session, "fixture", Provider.ASHBY, "Fixture", Region.GLOBAL, "Fixture approval"
+            session,
+            "fixture",
+            Provider.ASHBY,
+            "Fixture",
+            Region.GLOBAL,
+            "Fixture approval",
+            enabled=True,
         )
 
     fixtures = Path(__file__).parents[1] / "fixtures"
@@ -294,7 +321,7 @@ async def test_registry_dispatches_each_provider_for_one_company(postgres):
             active_requests -= 1
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        results = await Collector(sessions, settings, http).collect(Trigger.MANUAL)
+        results = await mock_collector(sessions, settings, http).collect(Trigger.MANUAL)
     assert max_requests == 1
     assert {run.source_id for run in results} == {greenhouse.id, lever.id, ashby.id}
     assert all(run.status == RunStatus.SUCCEEDED and run.observed_count == 1 for run in results)
@@ -311,7 +338,7 @@ async def test_approved_anomaly_rebaselines_but_requires_another_run_to_close(po
         return httpx.Response(200, json=payload)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        collector = Collector(sessions, settings, http)
+        collector = mock_collector(sessions, settings, http)
         await collector.collect(Trigger.MANUAL, source.id)
         payload = board(2, 3, 4, 5)
         await collector.collect(Trigger.MANUAL, source.id)
@@ -374,7 +401,7 @@ async def test_recovery_requires_current_approval_and_fresh_complete_matching_id
         return httpx.Response(200, json=payload)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
-        collector = Collector(sessions, settings, http)
+        collector = mock_collector(sessions, settings, http)
         await collector.collect(Trigger.MANUAL, source.id)
         payload = board(4)
         (reviewed,) = await collector.collect(Trigger.MANUAL, source.id)
@@ -426,7 +453,7 @@ async def test_source_deadline_is_recorded_and_public_diagnostics_are_coarse(pos
         await asyncio.Event().wait()
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(blocked)) as http:
-        (run,) = await Collector(sessions, settings, http).collect(Trigger.MANUAL, source.id)
+        (run,) = await mock_collector(sessions, settings, http).collect(Trigger.MANUAL, source.id)
     assert run.status == RunStatus.FAILED
     assert run.diagnostics == ["source_timeout"]
 
@@ -446,7 +473,7 @@ async def test_source_deadline_is_recorded_and_public_diagnostics_are_coarse(pos
 
 
 async def test_live_check_records_two_runs_and_provider_changes_without_network(
-    postgres, monkeypatch
+    postgres, monkeypatch, tmp_path
 ):
     monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "checks"))
     from live_ats import live_check
@@ -463,6 +490,38 @@ async def test_live_check_records_two_runs_and_provider_changes_without_network(
         lambda settings: httpx.AsyncClient(transport=httpx.MockTransport(mock)),
     )
     config, _ = postgres
+    # The PostgreSQL integration fixture lives in a unique schema. The dedicated
+    # DSN and product-startup boundary are exercised separately.
+    monkeypatch.setattr(
+        "careerradar.pilot.pilot_database", lambda settings: "careerradar_pilot_test"
+    )
+    monkeypatch.setattr("careerradar.api.pilot_database", lambda settings: "careerradar_pilot_test")
+    now = datetime.now(UTC)
+    approval = tmp_path / "pilot.json"
+    approval.write_text(
+        json.dumps(
+            {
+                "scope": "two-get-snapshots-and-temporary-full-board-storage",
+                "database": "careerradar_pilot_test",
+                "provider": "greenhouse",
+                "region": "global",
+                "board_key": "fixture",
+                "permission_reference": "authorization-fixture",
+                "starts_at": (now - timedelta(seconds=1)).isoformat(),
+                "expires_at": (now + timedelta(minutes=2)).isoformat(),
+                "delete_by": (now + timedelta(minutes=5)).isoformat(),
+                "min_interval_seconds": 1,
+                "requests_per_second": 2,
+                "max_requests": 2,
+            }
+        )
+    )
+    config = config.model_copy(
+        update={
+            "live_pilot_enabled": True,
+            "live_pilot_approval_file": approval,
+        }
+    )
     result = await live_check(
         config, Provider.GREENHOUSE, "fixture", Region.GLOBAL, "authorization-fixture"
     )
@@ -475,3 +534,61 @@ async def test_live_check_records_two_runs_and_provider_changes_without_network(
     assert result["runs"][1]["inserted"] == result["runs"][1]["updated"] == 1
     assert all(run["closure_events"] == run["duplicate_groups"] == 0 for run in result["runs"])
     assert "authorization-fixture" not in json.dumps(result)
+
+
+async def test_registration_is_disabled_and_enabled_sources_need_authorization(postgres):
+    settings, sessions = postgres
+    async with sessions.begin() as session:
+        await register_company(session, "fixture", "Fixture Ltd")
+        source = await register_source(
+            session, "fixture", Provider.GREENHOUSE, "fixture", Region.GLOBAL, "Fixture approval"
+        )
+        assert not source.enabled
+
+    def mock(request):
+        pytest.fail("Unauthorized collector made an HTTP request")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
+        collector = Collector(sessions, settings, http)
+        assert await collector.collect(Trigger.MANUAL) == []
+        async with sessions.begin() as session:
+            registered = await session.get(CareerSource, source.id)
+            registered.enabled = True
+        (run,) = await collector.collect(Trigger.MANUAL, source.id)
+        assert run.status == RunStatus.FAILED
+        assert run.diagnostics == ["pilot_authorization_required"]
+    assert await jobs_and_events(sessions) == ({}, [])
+
+
+@pytest.mark.parametrize(
+    ("provider", "denied"),
+    [(Provider.GREENHOUSE, False), (Provider.LEVER, False), (Provider.LEVER, True)],
+)
+async def test_revocation_or_access_denial_prevents_partial_writes(postgres, provider, denied):
+    settings, sessions = postgres
+    async with sessions.begin() as session:
+        await register_company(session, "fixture", "Fixture Ltd")
+        source = await register_source(
+            session, "fixture", provider, "fixture", Region.GLOBAL, "Fixture approval", enabled=True
+        )
+    calls = 0
+    lever = json.loads((Path(__file__).parents[1] / "fixtures" / "lever.json").read_text())
+
+    def authorize(spec, reference, *, outbound):
+        if calls and not denied:
+            raise FetchError("pilot_authorization_invalid")
+
+    def mock(request):
+        nonlocal calls
+        calls += 1
+        if calls == 2 and denied:
+            return httpx.Response(403)
+        return httpx.Response(200, json=board(1) if provider is Provider.GREENHOUSE else [lever])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as http:
+        collector = Collector(sessions, settings, http, authorize=authorize)
+        (run,) = await collector.collect(Trigger.MANUAL, source.id)
+    assert calls == (2 if denied else 1)
+    assert run.status == RunStatus.FAILED
+    assert run.diagnostics == (["http_403"] if denied else ["pilot_authorization_invalid"])
+    assert await jobs_and_events(sessions) == ({}, [])

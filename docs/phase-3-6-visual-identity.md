@@ -127,7 +127,15 @@ authorization, or persistence changes were made.
 - Local checks passed for 182 backend tests, 18 frontend component tests, and 38 Playwright cases. Ruff, formatting, strict mypy, TypeScript, ESLint, Prettier, production build, and npm audit passed. Local Ruff excluded the unrelated untracked `interview.py`. CI ran on the complete tracked tree.
 - Axe reported zero WCAG 2.0/2.1/2.2 A/AA violations across 19 settled screens. No page errors or document overflow appeared at the sampled sizes. Full manual accessibility conformance remains unverified.
 
-The final stabilization commit is on `feat/phase-3-6-career-pipeline`. PR #19 remains an open draft. No merge has been authorized or performed.
+The owner approved final visual acceptance at `abee4abed3d4e19702d606357d6705095f0896b0`.
+[PR #19](https://github.com/erezn5/career-radar/pull/19) merged into `main` as
+`10af869c12e21501cce613c3562352751ef9e53f`. The merge tree matched the tree
+tested before merge. Post-merge CI passed 182 backend tests, including four
+migration tests, 18 component and contract tests, and 38 browser cases (20
+full-stack). Python reported no known vulnerabilities or adverse project
+statuses across 47 packages, and npm reported zero vulnerabilities.
+[Backend CI](https://github.com/erezn5/career-radar/actions/runs/50641640707)
+· [Frontend CI and artifacts](https://github.com/erezn5/career-radar/actions/runs/50641640741).
 
 React Doctor's changed-file scan reported 29 heuristic findings (score 62/100): mostly component-complexity and maintainability suggestions, with 2 interaction/accessibility heuristics. The card-level pointer handler supports the approved whole-surface drag interaction; the dialog click handler dismisses only backdrop clicks. Both paths are covered by browser tests and Axe checks. Async CV/profile handlers disable their controls while busy. The remaining date-initialization warning concerns the existing application-date defaults; no hydration errors appeared in browser verification. No broad component refactor was made in this stabilization pass.
 

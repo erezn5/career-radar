@@ -1,6 +1,7 @@
 import asyncio
 import json
 import random
+from collections.abc import Callable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
@@ -61,11 +62,22 @@ def retry_after_seconds(header: str | None, now: datetime) -> float:
 
 
 class ProviderHttp:
-    def __init__(self, client: httpx.AsyncClient, settings: Settings, provider: Provider) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        settings: Settings,
+        provider: Provider,
+        *,
+        limiter: RateLimiter | None = None,
+        before_request: Callable[[], None] | None = None,
+    ) -> None:
         self.client = client
         self.settings = settings
         self.provider = provider
-        self.limiter = RateLimiter(settings.provider_requests_per_second.get(provider, 2.0))
+        self.limiter = limiter or RateLimiter(
+            settings.provider_requests_per_second.get(provider, 2.0)
+        )
+        self.before_request = before_request
 
     async def get_json(self, url: str, *, params: dict[str, str | int] | None = None) -> object:
         try:
@@ -82,6 +94,8 @@ class ProviderHttp:
             raise FetchError("unsafe_endpoint")
         for attempt in range(self.settings.max_attempts):
             await self.limiter.acquire()
+            if self.before_request is not None:
+                self.before_request()
             try:
                 loop = asyncio.get_running_loop()
                 deadline = loop.time() + self.settings.request_timeout_seconds

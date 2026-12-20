@@ -84,14 +84,18 @@ Use a company-owned board approved for this use. Record a non-secret permission 
 ```sh
 careerradar add-company employer 'Employer Name'
 careerradar add-source employer greenhouse BOARD_TOKEN --permission-reference APPROVAL_ID
-careerradar collect --source-id SOURCE_UUID
 ```
 
-The source command prints `SOURCE_UUID`. Omit that filter to collect from every enabled source. For a European Lever board pass `--region eu`. Run `careerradar schedule` in a separate process to collect at startup and then at the configured interval after each batch. Configuration defaults and rate limits are in [.env.example](.env.example). Use one scheduled worker per installation. Review `unexpected_job_drop` warnings with the employer before authorizing a lower baseline. After verifying the change independently, use the private CLI with the latest complete anomalous run and a non-secret review reference.
+The source command prints `SOURCE_UUID` and registers the source disabled.
+For a European Lever board pass `--region eu`. During Phase 5.0.1, the generic
+`collect` and `schedule` commands fail closed. The approval process below is
+the manual path for a board contract check. Review `unexpected_job_drop`
+warnings with the employer before authorizing a lower baseline. Use the
+private CLI with the latest complete anomalous run and independently
+verified, non-secret review evidence.
 
 ```sh
 careerradar approve-recovery REVIEWED_RUN_UUID --operator OPERATOR_ID --review-reference REVIEW_ID
-careerradar collect --source-id SOURCE_UUID
 ```
 
 The approval expires after 24 hours. A fresh complete snapshot must match the reviewed posting IDs. The recovery run marks missing jobs stale and restarts their missed observations. A later reliable run can then close them.
@@ -112,11 +116,29 @@ Set `CAREERRADAR_TEST_DATABASE_URL` to a disposable PostgreSQL database to inclu
 
 ### Explicitly approved live acceptance
 
-Use an explicitly permitted official Greenhouse, Lever, or Ashby board and an empty, disposable local database. Confirm permission covers the automated reads and temporary local retention. Set `CAREERRADAR_DATABASE_URL` to that database.
+After board-specific owner approval, provision an empty, disposable local
+database and separate restricted login role with the same name beginning
+`careerradar_pilot_`. Use a dedicated loopback PostgreSQL instance or restrict
+database access for the pilot role to its own database. Set
+`CAREERRADAR_DATABASE_URL` to its explicit loopback address, port, credentials,
+and database name with no query options. Keep product previews off. The
+product API refuses a reserved pilot database, and the harness verifies
+readback in-process without a listener.
+
+In a private directory, create the approval JSON described in the
+[pilot runbook](docs/phase-5-0-1-source-readiness.md#manual-contract-runbook).
+Set `CAREERRADAR_LIVE_PILOT_APPROVAL_FILE` to that path and
+`CAREERRADAR_LIVE_PILOT_ENABLED=true` for the isolated process. The destination,
+board, region, request budget, interval, and dates must match the agreed
+scope for two automated GET snapshots and temporary full-board storage.
 
 ```sh
 alembic upgrade head
 python checks/live_ats.py greenhouse BOARD_KEY --permission-reference APPROVAL_ID
 ```
 
-Use `lever --region eu` for a European Lever board. The check visits the API after each successful complete collection and reports timing, observed and stored counts, inserted and updated records, duplicate groups, closure events, changed fields, and diagnostic codes. Retain only sanitized technical evidence in the ignored `live-results/` directory. Drop the disposable database after validation and confirm cleanup. See the [live contract policy](ARCHITECTURE.md#live-provider-contract-policy) for evidence and retention rules. The Greenhouse-only entry point remains available as `checks/live_greenhouse.py`.
+Use `lever --region eu` for a European Lever board. The check reports timing,
+observed and stored counts, inserts, updates, duplicate groups, lifecycle
+events, and diagnostic codes. Retain only approved, sanitized technical
+evidence in the ignored `live-results/` directory. Verify the approved cleanup
+before its deadline. See the [live contract policy](ARCHITECTURE.md#live-provider-contract-policy).
