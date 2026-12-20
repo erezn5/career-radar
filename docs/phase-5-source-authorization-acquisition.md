@@ -151,7 +151,8 @@ separate approval for that sample.
    declined, ask for an employer-controlled export or a narrower pilot
    proposal and have it reviewed before running anything. Pick the first
    unambiguous written grant. A warm introduction can outweigh the default
-   order. [Drafts](phase-5-source-outreach-templates.md)
+   order. [Contact shortlist and first messages](phase-5-source-outreach-contacts.md)
+   · [Technical follow-ups](phase-5-source-outreach-templates.md)
 2. **One contract check, then a small pilot.** Log the signer, source and
    terms version, permitted uses, fields, request window, cadence, budget,
    retention, and revocation contact. Obtain exact board approval from the
