@@ -1,10 +1,13 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { loadAccount } from "../../lib/account";
 import { dataMode } from "../../lib/data";
-import { workspaceEnabled } from "../../lib/workspace";
+import { pipelineCopy } from "../../lib/pipeline";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
+import { recommendationsEnabled, workspaceEnabled } from "../../lib/workspace";
+import { ProductFrame, type Destination } from "./product-frame";
+
+type Section = Destination["id"] | "profile" | "sign-in" | "applications";
 
 export async function Shell({
   locale,
@@ -13,108 +16,94 @@ export async function Shell({
   children,
 }: {
   locale: Locale;
-  section:
-    | "dashboard"
-    | "jobs"
-    | "admin"
-    | "profile"
-    | "sign-in"
-    | "saved"
-    | "applications"
-    | "preferences"
-    | "career-profile"
-    | "recommended";
+  section: Section;
   alternate?: string;
   children: ReactNode;
 }) {
   const t = strings(locale);
   const other = locale === "en" ? "he" : "en";
-  const suffix = section === "dashboard" ? "" : `/${section}`;
+  const dashboard = locale === "he" ? "לוח הבית" : "Dashboard";
+  const discovery = locale === "he" ? t.jobs : "Discover Jobs";
   const admin = section === "admin";
   const account = await loadAccount();
-  const personal = [
-    "saved",
-    "applications",
-    "preferences",
-    "career-profile",
-    "recommended",
-  ].includes(section);
+  const enabled = workspaceEnabled() && account.enabled;
+  const adminAccess =
+    account.user?.role === "administrator" &&
+    process.env.CAREERRADAR_ADMIN_MODE === "local";
+  function entry(id: Destination["id"], label: string) {
+    return {
+      id,
+      label,
+      href: id === "dashboard" ? `/${locale}` : `/${locale}/${id}`,
+      active:
+        section === id || (id === "pipeline" && section === "applications"),
+    };
+  }
+  const main = admin
+    ? adminAccess
+      ? (
+          [
+            ["overview", t.adminOverview],
+            ["sources", t.adminSources],
+            ["companies", t.adminCompanies],
+            ["runs", t.adminRuns],
+            ["quality", t.adminQuality],
+            ["anomalies", t.adminAnomalies],
+            ["health", t.adminHealth],
+          ] as const
+        ).map(([key, label]) => ({
+          id: `admin-${key}` as const,
+          label,
+          href: `#${key}`,
+          active: false,
+        }))
+      : [entry("dashboard", t.candidate)]
+    : [entry("dashboard", dashboard), entry("jobs", discovery)];
+  if (!admin && account.user && recommendationsEnabled())
+    main.push(entry("recommended", t.recommended));
+  const workspace =
+    !admin && enabled ? [entry("pipeline", pipelineCopy(locale).title)] : [];
+  if (!admin && enabled && account.user)
+    workspace.push(
+      entry("saved", t.savedJobs),
+      entry("career-profile", t.careerProfile),
+      entry("preferences", t.preferences),
+    );
+  const administration = adminAccess
+    ? admin
+      ? entry("dashboard", t.candidate)
+      : entry("admin", locale === "he" ? t.admin : "Admin Console")
+    : undefined;
+  const label =
+    [...main, ...workspace].find((item) => item.active)?.label ??
+    (section === "admin"
+      ? t.admin
+      : section === "sign-in"
+        ? t.signIn
+        : section === "profile"
+          ? t.profile
+          : t.workspace);
   return (
-    <div className={admin ? "workspace admin-workspace" : "workspace"}>
-      <a className="skip" href="#content">
-        {t.skip}
-      </a>
-      <header className="masthead">
-        <div className="masthead-inner">
-          <Link className="brand" href={`/${locale}`} aria-label="CareerRadar">
-            <span className="radar" aria-hidden="true" />
-            <bdi>CareerRadar</bdi>
-          </Link>
-          <nav className="main-nav" aria-label={t.nav}>
-            {admin ? (
-              <Link href={`/${locale}`}>{t.candidate}</Link>
-            ) : (
-              <>
-                <Link
-                  aria-current={section === "dashboard" ? "page" : undefined}
-                  href={`/${locale}`}
-                >
-                  {t.dashboard}
-                </Link>
-                <Link
-                  aria-current={section === "jobs" ? "page" : undefined}
-                  href={`/${locale}/jobs`}
-                >
-                  {t.jobs}
-                </Link>
-              </>
-            )}
-            {account.user && workspaceEnabled() ? (
-              <Link
-                href={`/${locale}/saved`}
-                aria-current={personal ? "page" : undefined}
-              >
-                {t.workspace}
-              </Link>
-            ) : null}
-            {account.enabled ? (
-              <Link
-                href={`/${locale}/${account.user ? "profile" : "sign-in"}`}
-                aria-current={
-                  section === (account.user ? "profile" : "sign-in")
-                    ? "page"
-                    : undefined
-                }
-              >
-                {account.user ? t.profile : t.signIn}
-              </Link>
-            ) : null}
-          </nav>
-          <div className="masthead-side">
-            <span className="environment">
-              <i aria-hidden="true" />
-              {admin || dataMode() === "synthetic" ? t.demo : t.local}
-            </span>
-            <Link
-              className="language"
-              href={alternate ?? `/${other}${suffix}`}
-              hrefLang={other}
-              lang={other}
-            >
-              {t.language}
-            </Link>
-          </div>
-        </div>
-      </header>
-      <main className="canvas" id="content" tabIndex={-1}>
-        {children}
-      </main>
-      <footer className="footer">
-        <bdi>CareerRadar</bdi>
-        <Link href={`/${locale}/${admin ? "jobs" : "admin"}`}>
-          {admin ? t.jobs : t.admin}
-        </Link>
-      </footer>
-    </div>
+    <ProductFrame
+      locale={locale}
+      main={main}
+      workspace={workspace}
+      administration={administration}
+      label={label}
+      language={
+        alternate ?? `/${other}${section === "dashboard" ? "" : `/${section}`}`
+      }
+      environment={admin || dataMode() === "synthetic" ? t.demo : t.local}
+      account={{
+        enabled: account.enabled,
+        signedIn: Boolean(account.user),
+        name: account.user?.display_name ?? undefined,
+        active: section === "profile",
+      }}
+      admin={admin}
+      pipeline={section === "pipeline"}
+    >
+      {children}
+    </ProductFrame>
   );
 }

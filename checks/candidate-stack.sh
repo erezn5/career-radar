@@ -11,4 +11,4 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM
 docker compose -p "$project" --env-file /dev/null up -d --wait postgres
 npm --prefix apps/frontend run build
-npm --prefix apps/frontend run test:e2e
+npm --prefix apps/frontend run test:e2e -- "$@"

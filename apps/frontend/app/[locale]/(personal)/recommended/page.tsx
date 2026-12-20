@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { ArrowUpRight, CircleHelp, MapPin, Target } from "lucide-react";
+import type { CSSProperties } from "react";
 import { notFound, redirect } from "next/navigation";
 import { JobActions } from "../../../components/job-actions";
+import { CompanyMark } from "../../../components/company-mark";
 import {
   EvidenceGroup,
   evidenceText,
@@ -26,6 +29,9 @@ const english = {
   details: "Why this matches",
   score: "Compatibility",
   unknown: "Check this requirement",
+  direct: "Direct role experience",
+  transferable: "Transferable experience",
+  category: "Related professional area",
   profileNeeded:
     "Tell us about a role and the skills or experience you used to get recommendations.",
   noMatches:
@@ -35,6 +41,10 @@ const english = {
   edit: "Edit career profile",
   browse: "Browse all jobs",
   more: "Next recommendations",
+  basis: "Based on your confirmed career profile",
+  hero: "Your next career moves, in focus",
+  intro: "Explore roles that align with your confirmed experience and skills.",
+  viewJob: "View job details",
 };
 const hebrew: typeof english = {
   best: "ההתאמות הטובות ביותר",
@@ -42,6 +52,9 @@ const hebrew: typeof english = {
   details: "למה המשרה מתאימה",
   score: "התאמה",
   unknown: "דרישה שכדאי לבדוק",
+  direct: "ניסיון ישיר בתפקיד דומה",
+  transferable: "ניסיון רלוונטי מתפקיד אחר",
+  category: "תחום מקצועי קשור",
   profileNeeded:
     "כדי לקבל המלצות, הוסיפו לפרופיל תפקיד ואת הכישורים או הניסיון שרכשתם בו.",
   noMatches:
@@ -50,6 +63,10 @@ const hebrew: typeof english = {
   edit: "עריכת הפרופיל המקצועי",
   browse: "לכל המשרות",
   more: "המלצות נוספות",
+  basis: "על בסיס הפרופיל המקצועי שאישרתם",
+  hero: "המשרות שמתאימות לצעד הבא שלכם",
+  intro: "גלו תפקידים שמתאימים לניסיון ולכישורים שאישרתם.",
+  viewJob: "לפרטי המשרה",
 };
 
 export const dynamic = "force-dynamic";
@@ -87,6 +104,10 @@ async function RecommendedJobs({
   const copy = locale === "he" ? hebrew : english;
   const match = matchCopy(locale);
   const t = strings(locale);
+  const date = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
   const root = `/${locale}/recommended`;
   const list = (order: string, next?: string) =>
     `${root}?${new URLSearchParams({ sort: order, ...(next ? { cursor: next } : {}) })}`;
@@ -116,10 +137,21 @@ async function RecommendedJobs({
 
   return (
     <>
-      <nav className="pagination" aria-label={t.sort}>
+      {page.items.length > 0 && (
+        <>
+          <p className="recommendation-basis">
+            <Target size={20} aria-hidden="true" />
+            {copy.basis}
+          </p>
+          <section className="recommendation-hero">
+            <h2>{copy.hero}</h2>
+            <p>{copy.intro}</p>
+          </section>
+        </>
+      )}
+      <nav className="segmented recommendation-sort" aria-label={t.sort}>
         {(["best", "newest"] as const).map((value) => (
           <Link
-            className="button secondary"
             key={value}
             href={list(value)}
             prefetch={false}
@@ -147,39 +179,81 @@ async function RecommendedJobs({
           </div>
         </div>
       ) : (
-        <ul className="workspace-list">
+        <ul className="workspace-list recommendation-grid">
           {page.items.map((item) => {
-            const date = new Intl.DateTimeFormat(locale, {
-              dateStyle: "medium",
-              timeZone: "UTC",
-            });
             const summary =
               item.strengths.find((evidence) => evidence.kind === "skill") ??
               item.strengths[0];
+            const role = item.strengths.find(
+              (evidence) => evidence.kind === "role",
+            );
+            const roleLabel =
+              role?.value === "related_role"
+                ? copy.transferable
+                : role?.references.includes("profile.labels.categories")
+                  ? copy.category
+                  : role?.references.some((reference) =>
+                        reference.startsWith("profile.roles."),
+                      )
+                    ? copy.direct
+                    : undefined;
+            const url = jobsLink(locale, {}, item.posting_id) + "#details";
+            const skills = [
+              ...new Set(
+                item.strengths
+                  .filter(({ kind }) => kind === "skill")
+                  .map((skill) => evidenceText(skill, locale).value),
+              ),
+            ]
+              .filter(Boolean)
+              .slice(0, 3);
             return (
-              <li key={item.canonical_id} className="card workspace-card">
-                <h2>
-                  <Link
-                    href={jobsLink(locale, {}, item.posting_id) + "#details"}
+              <li
+                key={item.canonical_id}
+                className="card workspace-card recommendation-card"
+              >
+                <header className="recommendation-heading">
+                  <CompanyMark company={item.company} />
+                  <div>
+                    <p>
+                      <bdi>{item.company}</bdi>
+                    </p>
+                    <h2>
+                      <Link href={url}>
+                        <bdi>{item.title}</bdi>
+                      </Link>
+                    </h2>
+                    {item.locations.length > 0 && (
+                      <div className="job-row-meta">
+                        <span>
+                          <MapPin size={15} aria-hidden="true" />
+                          <bdi>{item.locations.join(" · ")}</bdi>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className="recommendation-ring"
+                    style={{ "--score": `${item.score}%` } as CSSProperties}
                   >
-                    <bdi>{item.title}</bdi>
-                  </Link>
-                </h2>
-                <p className="muted">
-                  <bdi>{item.company}</bdi>
-                  {" · "}
-                  <bdi>{item.locations.join(" · ")}</bdi>
-                </p>
-                <p>
-                  <strong>
-                    {copy.score} <bdi>{item.score}/100</bdi>
-                  </strong>
-                  {" · "}
-                  {t.firstSeen}{" "}
-                  <time dateTime={item.discovered_at}>
-                    {date.format(new Date(item.discovered_at))}
-                  </time>
-                </p>
+                    <span>{copy.score}</span>{" "}
+                    <strong>
+                      <bdi>{item.score}/100</bdi>
+                    </strong>
+                  </div>
+                </header>
+                {skills.length > 0 && (
+                  <ul className="recommendation-skills">
+                    {skills.map((skill) => (
+                      <li key={skill}>
+                        <bdi>{skill}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {roleLabel && (
+                  <p className="recommendation-role">{roleLabel}</p>
+                )}
                 {summary && (
                   <p>
                     {match.strengths}
@@ -188,17 +262,26 @@ async function RecommendedJobs({
                   </p>
                 )}
                 {item.unknown_requirements[0] && (
-                  <p>
-                    {copy.unknown}
-                    {" · "}
-                    <EvidenceSummary
-                      evidence={item.unknown_requirements[0]}
-                      locale={locale}
-                    />
+                  <p className="recommendation-unknown">
+                    <CircleHelp size={17} aria-hidden="true" />
+                    <span>
+                      {copy.unknown}
+                      {" · "}
+                      <EvidenceSummary
+                        evidence={item.unknown_requirements[0]}
+                        locale={locale}
+                      />
+                    </span>
                   </p>
                 )}
-                <details>
+                <details className="recommendation-evidence">
                   <summary>{copy.details}</summary>
+                  <p className="muted">
+                    {t.firstSeen} ·{" "}
+                    <time dateTime={item.discovered_at}>
+                      {date.format(new Date(item.discovered_at))}
+                    </time>
+                  </p>
                   <EvidenceGroup
                     title={match.strengths}
                     locale={locale}
@@ -210,15 +293,25 @@ async function RecommendedJobs({
                     items={item.unknown_requirements}
                   />
                 </details>
-                <JobActions
-                  locale={locale}
-                  postingId={item.posting_id}
-                  saved={saves.items.find(
-                    (saved) => saved.canonical_id === item.canonical_id,
-                  )}
-                  signedIn
-                  detail
-                />
+                <div className="recommendation-actions">
+                  <JobActions
+                    locale={locale}
+                    postingId={item.posting_id}
+                    saved={saves.items.find(
+                      (saved) => saved.canonical_id === item.canonical_id,
+                    )}
+                    signedIn
+                    detail
+                  />
+                  <Link className="button primary" href={url}>
+                    {copy.viewJob}
+                    <ArrowUpRight
+                      className="directional"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
               </li>
             );
           })}

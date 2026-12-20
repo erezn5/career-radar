@@ -1,11 +1,20 @@
 import Link from "next/link";
+import {
+  Briefcase,
+  LocateFixed,
+  Search,
+  SlidersHorizontal,
+  Tag,
+  Users,
+} from "lucide-react";
 import { loadAccount } from "../../../lib/account";
-import type { SavedVacancy } from "../../../lib/contracts";
+import type { Job, SavedVacancy } from "../../../lib/contracts";
 import {
   loadSaved,
   matchingPreviewEnabled,
   workspaceEnabled,
 } from "../../../lib/workspace";
+import { ExplorerSort } from "../../components/explorer-sort";
 import { JobMatchPreview } from "../../components/job-match-preview";
 import { JobActions } from "../../components/job-actions";
 import { Suspense } from "react";
@@ -29,27 +38,42 @@ import {
 } from "../../../lib/search";
 import { JobDetail, JobRow } from "../../components/job-row";
 import { Shell } from "../../components/shell";
+import { ProductHeading } from "../../components/product-heading";
 import { Empty, Failure, Loading } from "../../components/states";
 
 export const dynamic = "force-dynamic";
 
 type FilterOption = readonly [string, string];
+const quickFilterIcons = {
+  locality_id: LocateFixed,
+  seniority: Users,
+  arrangement: Briefcase,
+  category: Tag,
+} as const;
+type QuickFilter = keyof typeof quickFilterIcons;
+
 function Select({
   name,
   label,
   value,
   options,
   any,
+  quick,
 }: {
   name: string;
   label: string;
   value?: string;
   options: FilterOption[];
   any?: string;
+  quick?: QuickFilter;
 }) {
+  const Icon = quick ? quickFilterIcons[quick] : undefined;
   return (
-    <div className="field">
-      <label htmlFor={name}>{label}</label>
+    <div className={quick ? "field explorer-quick-field" : "field"}>
+      <label className={quick ? "sr-only" : undefined} htmlFor={name}>
+        {label}
+      </label>
+      {Icon && <Icon size={16} aria-hidden="true" />}
       <select id={name} name={name} defaultValue={value ?? ""}>
         {any && <option value="">{any}</option>}
         {options.map(([key, label]) => (
@@ -106,18 +130,43 @@ function Filters({
       choices.provider.map((key) => [key, providerLabels[key]] as const),
     ],
   ] as const;
+  const quickNames = [
+    "locality_id",
+    "seniority",
+    "arrangement",
+    "category",
+  ] as const;
+  const selected =
+    groups.filter(([name]) => Boolean(query[name])).length +
+    Number(Boolean(query.discovered_from)) +
+    Number(Boolean(query.discovered_through));
+  const filter = (
+    [name, label, options]: (typeof groups)[number],
+    quick?: QuickFilter,
+  ) => (
+    <Select
+      key={name}
+      name={name}
+      label={label}
+      options={options}
+      value={query[name]}
+      any={quick ? label : t.all}
+      quick={quick}
+    />
+  );
   return (
     <form
+      id="job-search-filters"
       action={jobsLink(locale)}
       method="get"
-      className="filters card"
+      className="explorer-toolbar"
       key={jobsLink(locale, { ...query, cursor: undefined })}
     >
       <div className="search-field">
         <label className="sr-only" htmlFor="query">
           {t.query}
         </label>
-        <span className="search-icon" aria-hidden="true" />
+        <Search size={18} className="explorer-search-icon" aria-hidden="true" />
         <input
           id="query"
           type="search"
@@ -131,50 +180,46 @@ function Filters({
           {t.search}
         </button>
       </div>
-      <div className="filter-heading">
-        <h2>{t.filters}</h2>
-        <Link href={jobsLink(locale)}>{t.clear}</Link>
+      <div className="explorer-quick-filters">
+        {quickNames.map((name) => {
+          const entry = groups.find(([key]) => key === name);
+          return entry && filter(entry, name);
+        })}
       </div>
-      <div className="filter-grid">
-        {groups.map(([name, label, options]) => (
-          <Select
-            key={name}
-            name={name}
-            label={label}
-            options={options}
-            value={query[name]}
-            any={t.all}
-          />
-        ))}
-        <label className="field">
-          <span>{t.from}</span>
-          <input
-            type="date"
-            name="discovered_from"
-            defaultValue={query.discovered_from}
-          />
-        </label>
-        <label className="field">
-          <span>{t.through}</span>
-          <input
-            type="date"
-            name="discovered_through"
-            defaultValue={query.discovered_through}
-          />
-        </label>
-        <Select
-          name="sort"
-          label={t.sort}
-          value={query.sort ?? "relevance"}
-          options={[
-            ["relevance", t.relevance],
-            ["newest", t.newest],
-          ]}
-        />
-        <button type="submit" className="button secondary filter-apply">
-          {t.applyFilters}
-        </button>
-      </div>
+      <details className="explorer-filters">
+        <summary>
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          {locale === "he" ? "כל המסננים" : "All filters"}{" "}
+          {selected > 0 && <span className="tag">{selected}</span>}
+        </summary>
+        <div className="filter-grid explorer-advanced-filters">
+          {groups
+            .filter(([name]) => name === "company" || name === "provider")
+            .map((group) => filter(group))}
+          <label className="field">
+            <span>{t.from}</span>
+            <input
+              type="date"
+              name="discovered_from"
+              defaultValue={query.discovered_from}
+            />
+          </label>
+          <label className="field">
+            <span>{t.through}</span>
+            <input
+              type="date"
+              name="discovered_through"
+              defaultValue={query.discovered_through}
+            />
+          </label>
+          <div className="filter-actions">
+            <button type="submit" className="button secondary">
+              {t.applyFilters}
+            </button>
+            <Link href={jobsLink(locale)}>{t.clear}</Link>
+          </div>
+        </div>
+      </details>
     </form>
   );
 }
@@ -184,11 +229,13 @@ async function Details({
   locale,
   back,
   personal,
+  metadata,
 }: {
   id: string;
   locale: Locale;
   back: string;
   personal?: PersonalSearch;
+  metadata?: Pick<Job, "arrangement" | "provider">;
 }) {
   const t = strings(locale);
   try {
@@ -197,6 +244,7 @@ async function Details({
       <>
         <JobDetail
           posting={posting}
+          metadata={metadata}
           locale={locale}
           actions={
             personal && (
@@ -277,6 +325,14 @@ async function Explorer({
     return (
       <>
         {filterForm}
+        {query.sort && (
+          <input
+            name="sort"
+            type="hidden"
+            form="job-search-filters"
+            value={query.sort}
+          />
+        )}
         <Failure
           locale={locale}
           href={jobsLink(locale, { ...query, cursor: undefined }, requested)}
@@ -307,8 +363,16 @@ async function Explorer({
       <div className="explorer-grid">
         <section className="results" aria-label={t.matches}>
           <div className="results-summary">
-            <h2>{t.matches}</h2>
-            <span>{items.length}</span>
+            <div>
+              <h2>{t.matches}</h2>
+              <span>{items.length}</span>
+            </div>
+            <ExplorerSort
+              label={t.sort}
+              relevance={t.relevance}
+              newest={t.newest}
+              selected={query.sort ?? "relevance"}
+            />
           </div>
           {items.length ? (
             <div className="job-list">
@@ -334,6 +398,7 @@ async function Explorer({
                           job.canonical_id,
                         )}
                         signedIn={personal.data.signedIn}
+                        iconOnly
                       />
                     )
                   }
@@ -378,6 +443,7 @@ async function Explorer({
               <Details
                 id={selected}
                 personal={personal.data}
+                metadata={items.find((job) => job.posting_id === selected)}
                 locale={locale}
                 back={jobsLink(locale, query, selected)}
               />
@@ -402,12 +468,20 @@ export default async function Page({
   const alternate = jobsLink(locale === "he" ? "en" : "he", query, requested);
   return (
     <Shell locale={locale} section="jobs" alternate={alternate}>
-      <div className="page-heading">
-        <h1>{t.jobs}</h1>
+      <div className="explorer-page">
+        <ProductHeading
+          title={t.jobs}
+          description={
+            locale === "he"
+              ? "חפשו משרות טכנולוגיה לפי תפקיד, מיקום או תחום עיסוק."
+              : "Find tech opportunities by role, location, or field."
+          }
+          banner
+        />
+        <Suspense fallback={<Loading locale={locale} />}>
+          <Explorer locale={locale} query={query} requested={requested} />
+        </Suspense>
       </div>
-      <Suspense fallback={<Loading locale={locale} />}>
-        <Explorer locale={locale} query={query} requested={requested} />
-      </Suspense>
     </Shell>
   );
 }

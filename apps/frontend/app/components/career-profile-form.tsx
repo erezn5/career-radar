@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { Briefcase, FileUp, Plus } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import {
   categories,
   cvDraft,
@@ -163,6 +164,7 @@ export function CareerProfileForm({
 }) {
   const copy = profileCopy(locale);
   const t = strings(locale);
+  const cvFileId = useId();
   const nextKey = useRef(initial.profile.roles.length);
   const [saved, setSaved] = useState(initial);
   const [roles, setRoles] = useState<EditableRole[]>(
@@ -178,6 +180,7 @@ export function CareerProfileForm({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [noticeArea, setNoticeArea] = useState<"upload" | "edit">("upload");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [selectedFile, setSelectedFile] = useState("");
 
   function edit(facts: CvDraft["facts"], nextLabels: ProfileData["labels"]) {
     setRoles(facts.roles.map((role) => ({ ...role, key: nextKey.current++ })));
@@ -225,6 +228,7 @@ export function CareerProfileForm({
       setNotice("unavailable");
     } finally {
       form.reset();
+      setSelectedFile("");
       setBusy(null);
     }
   }
@@ -336,24 +340,39 @@ export function CareerProfileForm({
     </p>
   );
   return (
-    <>
+    <div className="profile-studio">
       <section
-        className="card workspace-card"
+        className="card workspace-card profile-upload"
         aria-labelledby="cv-upload-title"
       >
-        <h2 id="cv-upload-title">{copy.upload}</h2>
+        <h2 className="form-panel-title" id="cv-upload-title">
+          <FileUp size={21} aria-hidden="true" />
+          {copy.upload}
+        </h2>
         <p>{copy.help}</p>
         <form className="workspace-form" onSubmit={extract}>
-          <label className="field">
-            {copy.file}
-            <input
-              type="file"
-              name="cv"
-              accept=".pdf,.docx"
-              required
-              aria-describedby="cv-size"
-              disabled={busy !== null}
-            />
+          <label className="field cv-file-field" htmlFor={cvFileId}>
+            <span>{copy.file}</span>
+            <span className="cv-file-dropzone">
+              <FileUp size={24} aria-hidden="true" />
+              <span className="cv-file-prompt">{copy.chooseFile}</span>
+              <span className="cv-file-name" aria-live="polite" dir="auto">
+                {selectedFile || copy.noFileSelected}
+              </span>
+              <input
+                id={cvFileId}
+                className="cv-file-input"
+                type="file"
+                name="cv"
+                accept=".pdf,.docx"
+                required
+                aria-describedby="cv-size"
+                disabled={busy !== null}
+                onChange={(event) =>
+                  setSelectedFile(event.currentTarget.files?.[0]?.name ?? "")
+                }
+              />
+            </span>
           </label>
           <p className="muted" id="cv-size">
             {copy.limit}{" "}
@@ -366,14 +385,18 @@ export function CareerProfileForm({
             </bdi>
           </p>
           <div>
-            <button className="button secondary" disabled={busy !== null}>
+            <button
+              type="submit"
+              className="button secondary"
+              disabled={busy !== null}
+            >
               {copy.extract}
             </button>
           </div>
         </form>
         {busy === "extract" && <p role="status">{copy.extracting}</p>}
         {draft && (
-          <div>
+          <div className="profile-review">
             <p role="status">
               {copy.review}
               {draft.incomplete && <> {copy.incomplete}</>}
@@ -419,10 +442,13 @@ export function CareerProfileForm({
         {noticeArea === "upload" && error}
       </section>
       <section
-        className="card workspace-card"
+        className="card workspace-card profile-editor"
         aria-labelledby="profile-edit-title"
       >
-        <h2 id="profile-edit-title">{copy.edit}</h2>
+        <h2 className="form-panel-title" id="profile-edit-title">
+          <Briefcase size={21} aria-hidden="true" />
+          {copy.edit}
+        </h2>
         <form onSubmit={save} className="workspace-form">
           <fieldset className="profile-edit" disabled={busy !== null}>
             <h3>{copy.roles}</h3>
@@ -453,6 +479,7 @@ export function CareerProfileForm({
                   setRoles([...roles, { ...emptyRole, key: nextKey.current++ }])
                 }
               >
+                <Plus size={17} aria-hidden="true" />
                 {copy.addRole}
               </button>
             </div>
@@ -551,7 +578,7 @@ export function CareerProfileForm({
               </div>
             </details>
             <div>
-              <button className="button primary">
+              <button type="submit" className="button primary">
                 {busy === "save" ? t.workspaceSaving : copy.save}
               </button>
             </div>
@@ -595,6 +622,6 @@ export function CareerProfileForm({
           <Link href={`/${locale}/preferences`}>{t.preferences}</Link>
         </p>
       </section>
-    </>
+    </div>
   );
 }

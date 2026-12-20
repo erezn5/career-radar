@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Bookmark, BookmarkCheck } from "lucide-react";
 import type { SavedVacancy } from "../../lib/contracts";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
@@ -11,14 +12,17 @@ export function JobActions({
   saved,
   signedIn,
   detail = false,
+  iconOnly = false,
 }: {
   locale: Locale;
   postingId: string;
   saved?: SavedVacancy;
   signedIn: boolean;
   detail?: boolean;
+  iconOnly?: boolean;
 }) {
   const t = strings(locale);
+  const Icon = saved ? BookmarkCheck : Bookmark;
   return (
     <div className="job-actions">
       {signedIn ? (
@@ -32,13 +36,20 @@ export function JobActions({
           label={saved ? t.unsaveJob : t.saveJob}
           success={t.savedUpdated}
           compact
+          icon={
+            iconOnly || detail ? (
+              <Icon size={17} aria-hidden="true" />
+            ) : undefined
+          }
+          iconOnly={iconOnly}
         />
       ) : (
         <Link
-          className="button secondary"
+          className={`button secondary${iconOnly ? " bookmark-action" : ""}`}
           href={`/${locale}/sign-in?destination=jobs&job=${postingId}`}
         >
-          {t.saveJob}
+          {(iconOnly || detail) && <Bookmark size={17} aria-hidden="true" />}
+          <span className={iconOnly ? "sr-only" : undefined}>{t.saveJob}</span>
         </Link>
       )}
       {detail ? (
