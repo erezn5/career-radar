@@ -80,6 +80,8 @@ async def run_scheduler(collector: Collector, interval: int) -> None:
 async def run(args: argparse.Namespace, settings: Settings) -> int:
     if args.command in {"collect", "schedule"}:
         raise ValueError("Use the approved manual contract check. Scheduled collection is disabled")
+    if settings.private_preview_enabled:
+        raise ValueError("Registry and collection CLI commands are disabled in private preview")
     intelligence_commands = {
         "load-intelligence-fixture",
         "rebuild-intelligence",

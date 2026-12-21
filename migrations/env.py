@@ -26,5 +26,7 @@ if context.is_offline_mode():
     context.configure(dialect_name="postgresql", target_metadata=Base.metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
+elif (connection := context.config.attributes.get("connection")) is not None:
+    migrate(connection)
 else:
     asyncio.run(run_online())

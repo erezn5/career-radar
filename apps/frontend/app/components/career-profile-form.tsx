@@ -158,9 +158,11 @@ function RoleFields({
 export function CareerProfileForm({
   locale,
   initial,
+  canUpload = true,
 }: {
   locale: Locale;
   initial: ProfileView;
+  canUpload?: boolean;
 }) {
   const copy = profileCopy(locale);
   const t = strings(locale);
@@ -341,106 +343,108 @@ export function CareerProfileForm({
   );
   return (
     <div className="profile-studio">
-      <section
-        className="card workspace-card profile-upload"
-        aria-labelledby="cv-upload-title"
-      >
-        <h2 className="form-panel-title" id="cv-upload-title">
-          <FileUp size={21} aria-hidden="true" />
-          {copy.upload}
-        </h2>
-        <p>{copy.help}</p>
-        <form className="workspace-form" onSubmit={extract}>
-          <label className="field cv-file-field" htmlFor={cvFileId}>
-            <span>{copy.file}</span>
-            <span className="cv-file-dropzone">
-              <FileUp size={24} aria-hidden="true" />
-              <span className="cv-file-prompt">{copy.chooseFile}</span>
-              <span className="cv-file-name" aria-live="polite" dir="auto">
-                {selectedFile || copy.noFileSelected}
-              </span>
-              <input
-                id={cvFileId}
-                className="cv-file-input"
-                type="file"
-                name="cv"
-                accept=".pdf,.docx"
-                required
-                aria-describedby="cv-size"
-                disabled={busy !== null}
-                onChange={(event) =>
-                  setSelectedFile(event.currentTarget.files?.[0]?.name ?? "")
-                }
-              />
-            </span>
-          </label>
-          <p className="muted" id="cv-size">
-            {copy.limit}{" "}
-            <bdi>
-              {new Intl.NumberFormat(locale, {
-                style: "unit",
-                unit: "megabyte",
-                maximumFractionDigits: 2,
-              }).format(saved.max_upload_bytes / 1024 ** 2)}
-            </bdi>
-          </p>
-          <div>
-            <button
-              type="submit"
-              className="button secondary"
-              disabled={busy !== null}
-            >
-              {copy.extract}
-            </button>
-          </div>
-        </form>
-        {busy === "extract" && <p role="status">{copy.extracting}</p>}
-        {draft && (
-          <div className="profile-review">
-            <p role="status">
-              {copy.review}
-              {draft.incomplete && <> {copy.incomplete}</>}
-            </p>
-            {(draft.suggested.categories.length > 0 ||
-              draft.suggested.seniority) && (
-              <p>
-                {copy.suggestions}
-                {" · "}
-                {[
-                  ...draft.suggested.categories.map(
-                    (category) => t.categoryLabels[category],
-                  ),
-                  ...(draft.suggested.seniority
-                    ? [t.levelLabels[draft.suggested.seniority]]
-                    : []),
-                ].join(", ")}{" "}
-                <button
-                  type="button"
-                  className="button secondary"
+      {canUpload && (
+        <section
+          className="card workspace-card profile-upload"
+          aria-labelledby="cv-upload-title"
+        >
+          <h2 className="form-panel-title" id="cv-upload-title">
+            <FileUp size={21} aria-hidden="true" />
+            {copy.upload}
+          </h2>
+          <p>{copy.help}</p>
+          <form className="workspace-form" onSubmit={extract}>
+            <label className="field cv-file-field" htmlFor={cvFileId}>
+              <span>{copy.file}</span>
+              <span className="cv-file-dropzone">
+                <FileUp size={24} aria-hidden="true" />
+                <span className="cv-file-prompt">{copy.chooseFile}</span>
+                <span className="cv-file-name" aria-live="polite" dir="auto">
+                  {selectedFile || copy.noFileSelected}
+                </span>
+                <input
+                  id={cvFileId}
+                  className="cv-file-input"
+                  type="file"
+                  name="cv"
+                  accept=".pdf,.docx"
+                  required
+                  aria-describedby="cv-size"
                   disabled={busy !== null}
-                  onClick={() => setLabels(draft.suggested)}
-                >
-                  {copy.useSuggestions}
-                </button>
+                  onChange={(event) =>
+                    setSelectedFile(event.currentTarget.files?.[0]?.name ?? "")
+                  }
+                />
+              </span>
+            </label>
+            <p className="muted" id="cv-size">
+              {copy.limit}{" "}
+              <bdi>
+                {new Intl.NumberFormat(locale, {
+                  style: "unit",
+                  unit: "megabyte",
+                  maximumFractionDigits: 2,
+                }).format(saved.max_upload_bytes / 1024 ** 2)}
+              </bdi>
+            </p>
+            <div>
+              <button
+                type="submit"
+                className="button secondary"
+                disabled={busy !== null}
+              >
+                {copy.extract}
+              </button>
+            </div>
+          </form>
+          {busy === "extract" && <p role="status">{copy.extracting}</p>}
+          {draft && (
+            <div className="profile-review">
+              <p role="status">
+                {copy.review}
+                {draft.incomplete && <> {copy.incomplete}</>}
               </p>
-            )}
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy !== null}
-              onClick={() => {
-                edit(saved.profile, saved.profile.labels);
-                setAvailability(saved.profile.work_availability);
-                setDraft(null);
-                setNotice(null);
-              }}
-            >
-              {copy.discard}
-            </button>
-          </div>
-        )}
-        {noticeArea === "upload" && error}
-      </section>
+              {(draft.suggested.categories.length > 0 ||
+                draft.suggested.seniority) && (
+                <p>
+                  {copy.suggestions}
+                  {" · "}
+                  {[
+                    ...draft.suggested.categories.map(
+                      (category) => t.categoryLabels[category],
+                    ),
+                    ...(draft.suggested.seniority
+                      ? [t.levelLabels[draft.suggested.seniority]]
+                      : []),
+                  ].join(", ")}{" "}
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy !== null}
+                    onClick={() => setLabels(draft.suggested)}
+                  >
+                    {copy.useSuggestions}
+                  </button>
+                </p>
+              )}
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy !== null}
+                onClick={() => {
+                  edit(saved.profile, saved.profile.labels);
+                  setAvailability(saved.profile.work_availability);
+                  setDraft(null);
+                  setNotice(null);
+                }}
+              >
+                {copy.discard}
+              </button>
+            </div>
+          )}
+          {noticeArea === "upload" && error}
+        </section>
+      )}
       <section
         className="card workspace-card profile-editor"
         aria-labelledby="profile-edit-title"

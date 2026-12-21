@@ -3,6 +3,7 @@ import { loadAccount } from "../../lib/account";
 import { dataMode } from "../../lib/data";
 import { pipelineCopy } from "../../lib/pipeline";
 import { strings } from "../../lib/i18n";
+import { privatePreviewEnabled } from "../../lib/private-preview";
 import type { Locale } from "../../lib/search";
 import { recommendationsEnabled, workspaceEnabled } from "../../lib/workspace";
 import { ProductFrame, type Destination } from "./product-frame";
@@ -93,7 +94,11 @@ export async function Shell({
       language={
         alternate ?? `/${other}${section === "dashboard" ? "" : `/${section}`}`
       }
-      environment={admin || dataMode() === "synthetic" ? t.demo : t.local}
+      environment={
+        admin || privatePreviewEnabled() || dataMode() === "synthetic"
+          ? t.demo
+          : t.local
+      }
       account={{
         enabled: account.enabled,
         signedIn: Boolean(account.user),

@@ -27,6 +27,9 @@ disposable database. Use fixture data only. If the default ports are in use,
 set `CAREERRADAR_PREVIEW_PORT`, `CAREERRADAR_TEST_API_PORT`, or
 `POSTGRES_PORT` before running the launcher.
 
+For the invite-only Vercel, Render and Neon environment, see the
+[private preview deployment runbook](docs/private-cloud-preview-runbook.md).
+
 ## Set up Python
 
 Install [Python 3.13](https://www.python.org/downloads/) and Docker Compose. On macOS or Linux, run these commands from the repository root.

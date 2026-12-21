@@ -69,6 +69,15 @@ export default defineConfig({
             timeout: 120_000,
           },
           frontend(3102, "backend", `http://127.0.0.1:${apiPort}`),
+          {
+            command: logged(
+              "private-preview",
+              "cd ../.. && exec sh checks/private-preview-stack.sh",
+            ),
+            url: "https://127.0.0.1:3112/en/sign-in",
+            ignoreHTTPSErrors: true,
+            timeout: 120_000,
+          },
         ]
       : []),
   ],

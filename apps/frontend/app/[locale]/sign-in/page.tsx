@@ -3,6 +3,7 @@ import { ArrowUpRight, Compass, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { loadAccount } from "../../../lib/account";
 import { strings } from "../../../lib/i18n";
+import { privatePreviewEnabled } from "../../../lib/private-preview";
 import { readLocale, type LocaleParams } from "../../../lib/server-locale";
 import { selectedPosting } from "../../../lib/search";
 import {
@@ -87,14 +88,16 @@ export default async function SignIn({
               {account.failed ? t.accountUnavailable : t.signInDisabled}
             </p>
           )}
-          <Link className="auth-link" href={`/${locale}/jobs`}>
-            {t.browseAsGuest}
-            <ArrowUpRight
-              size={16}
-              className="directional"
-              aria-hidden="true"
-            />
-          </Link>
+          {!privatePreviewEnabled() && (
+            <Link className="auth-link" href={`/${locale}/jobs`}>
+              {t.browseAsGuest}
+              <ArrowUpRight
+                size={16}
+                className="directional"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
         </section>
       </div>
     </Shell>

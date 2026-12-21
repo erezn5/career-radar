@@ -1,0 +1,47 @@
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: careerradar-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    previews:
+      generation: "off"
+    envVars:
+      - key: CAREERRADAR_PRIVATE_PREVIEW_ENABLED
+        value: "true"
+      - key: CAREERRADAR_AUTH_ENABLED
+        value: "true"
+      - key: CAREERRADAR_JOB_INTELLIGENCE_ENABLED
+        value: "true"
+      - key: CAREERRADAR_PERSONAL_WORKSPACE_ENABLED
+        value: "true"
+      - key: CAREERRADAR_ADMIN_WORKSPACE_ENABLED
+        value: "false"
+      - key: CAREERRADAR_LIVE_PILOT_ENABLED
+        value: "false"
+      - key: CAREERRADAR_MATCHING_PREVIEW_ENABLED
+        value: "false"
+      - key: CAREERRADAR_RECOMMENDATIONS_ENABLED
+        value: "false"
+      - key: CAREERRADAR_DATABASE_URL
+        sync: false
+      - key: CAREERRADAR_PREVIEW_SERVICE_TOKEN
+        sync: false
+      - key: CAREERRADAR_PREVIEW_GOOGLE_EMAIL
+        sync: false
+      - key: CAREERRADAR_AUTH_GOOGLE_CLIENT_ID
+        sync: false
+      - key: CAREERRADAR_AUTH_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: CAREERRADAR_AUTH_FRONTEND_ORIGIN
+        sync: false
+      - key: CAREERRADAR_AUTH_API_ORIGIN
+        sync: false

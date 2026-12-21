@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!uv.lock
+!apps/
+!apps/backend/
+!apps/backend/careerradar/
+!apps/backend/careerradar/**
+**/__pycache__

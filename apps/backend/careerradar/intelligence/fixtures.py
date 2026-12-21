@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from careerradar.config import Settings
 from careerradar.domain import JobStatus, Provider, Region
 from careerradar.intelligence.projection import lock_projection
-from careerradar.models import CareerSource, FixtureIdentity, Job
+from careerradar.models import CareerSource, Company, FixtureIdentity, Job
 from careerradar.providers.common import normalize
 from careerradar.registry import register_company
 
@@ -101,6 +101,19 @@ def local_fixture_settings(settings: Settings) -> Settings:
     return settings.model_copy(
         update={"database_url": SecretStr(target.render_as_string(hide_password=False))}
     )
+
+
+async def require_preview_dataset(session: AsyncSession) -> None:
+    unsafe_source = select(CareerSource.id).where(
+        ~CareerSource.synthetic
+        | CareerSource.enabled
+        | ~CareerSource.board_key.startswith("fixture-")
+    )
+    unsafe_company = select(Company.id).where(~Company.slug.startswith("fixture-"))
+    if await session.scalar(unsafe_source.limit(1)) or await session.scalar(
+        unsafe_company.limit(1)
+    ):
+        raise ValueError("Private preview contains non-fixture registry data")
 
 
 async def load_fixture(

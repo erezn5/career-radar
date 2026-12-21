@@ -89,7 +89,9 @@ class Authentication:
         self.session_cookie = f"{prefix}careerradar_session"
         self.attempt_cookie = f"{prefix}careerradar_signin"
         options: dict[str, object] = {
-            "scope": "openid profile",
+            "scope": "openid profile email"
+            if settings.private_preview_enabled
+            else "openid profile",
             "code_challenge_method": "S256",
             "token_endpoint_auth_method": "client_secret_post",
             "timeout": 5.0,
@@ -114,7 +116,12 @@ class Authentication:
         self.callback_url = f"{settings.auth_api_origin}{AUTH_PATH}/callback"
 
     def check_browser_request(self, request: Request, *, post: bool = False) -> None:
-        if request.headers.get("host") != urlsplit(self.settings.auth_api_origin).netloc:
+        valid_host = (
+            getattr(request.state, "preview_service", False)
+            if self.settings.private_preview_enabled
+            else request.headers.get("host") == urlsplit(self.settings.auth_api_origin).netloc
+        )
+        if not valid_host:
             raise HTTPException(403, "Forbidden")
         if post and request.headers.getlist("origin") != [self.settings.auth_frontend_origin]:
             raise HTTPException(403, "Forbidden")
@@ -130,6 +137,12 @@ class Authentication:
     def page(self, path: str) -> RedirectResponse:
         return RedirectResponse(self.settings.auth_frontend_origin + path, status_code=303)
 
+    def session_digest(self, token: str) -> str:
+        if self.settings.private_preview_enabled:
+            email = self.settings.preview_google_email.get_secret_value().lower()
+            return digest(f"private-preview:{email}:{token}")
+        return digest(token)
+
     async def profile(self, request: Request, session: AsyncSession) -> Profile | None:
         token = cookie_token(request, self.session_cookie)
         if token is None:
@@ -138,7 +151,7 @@ class Authentication:
             select(User)
             .join(UserSession, UserSession.user_id == User.id)
             .where(
-                UserSession.token_digest == digest(token),
+                UserSession.token_digest == self.session_digest(token),
                 UserSession.expires_at > datetime.now(UTC),
                 User.issuer == ISSUER,
             )
@@ -235,6 +248,16 @@ class Authentication:
             != self.settings.auth_google_client_id
         ):
             return failure
+        if self.settings.private_preview_enabled:
+            email = claims.get("email")
+            approved = self.settings.preview_google_email.get_secret_value()
+            if (
+                not isinstance(email, str)
+                or not email.isascii()
+                or email.lower() != approved.lower()
+                or claims.get("email_verified") is not True
+            ):
+                return failure
         subject = claims.get("sub")
         if not isinstance(subject, str) or not re.fullmatch(r"[!-~]{1,255}", subject):
             return failure
@@ -257,7 +280,7 @@ class Authentication:
         new_token = secrets.token_urlsafe(32)
         session.add(
             UserSession(
-                token_digest=digest(new_token),
+                token_digest=self.session_digest(new_token),
                 user_id=user_id,
                 expires_at=now + timedelta(seconds=self.settings.auth_session_seconds),
             )
@@ -274,7 +297,7 @@ class Authentication:
         token = cookie_token(request, self.session_cookie)
         if token:
             await session.execute(
-                delete(UserSession).where(UserSession.token_digest == digest(token))
+                delete(UserSession).where(UserSession.token_digest == self.session_digest(token))
             )
 
     async def sign_out(
