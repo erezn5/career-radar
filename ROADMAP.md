@@ -131,6 +131,17 @@ records 28 employer leads and owner-approved synthetic authorization and
 isolation controls. The [acquisition review](docs/phase-5-source-authorization-acquisition.md)
 recommends Lendbuzz as the first Lever permission request and Bluevine Israel
 as the parallel Greenhouse fallback. Ashby leads require the partner route.
-Board acceptance, the scheduled pilot, commercial usage rights, and
-production each require separate evidence and approval. Production readiness
+Source acquisition and employer outreach are paused. [PR #20](https://github.com/erezn5/career-radar/pull/20)
+merged at `f48e2f2fdf8b49435f672a0711344f2e9e7b6e9f`.
+[Backend CI](https://github.com/erezn5/career-radar/actions/runs/50654810212) and
+[frontend CI](https://github.com/erezn5/career-radar/actions/runs/50654810251)
+passed on the merge commit.
+
+## Next priority — Cloud Deployment & Private Preview
+
+The [deployment runbook](docs/private-cloud-preview-runbook.md) targets the
+provisioned Vercel, Render and Neon Free resources. The hosted workspace requires
+one approved Google identity and uses labeled synthetic data. Cloud deployment
+awaits draft PR review. Board acceptance, a scheduled pilot, commercial data rights,
+and production each require separate evidence and approval. Production readiness
 remains **NO-GO**.

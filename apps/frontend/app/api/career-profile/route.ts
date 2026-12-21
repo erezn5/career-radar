@@ -1,3 +1,4 @@
+import { privatePreviewEnabled } from "../../../lib/private-preview";
 import { workspaceEnabled, workspaceRequest } from "../../../lib/workspace";
 
 const privateHeaders = {
@@ -7,7 +8,10 @@ const privateHeaders = {
 };
 
 async function forward(request: Request) {
-  if (!workspaceEnabled())
+  if (
+    !workspaceEnabled() ||
+    (privatePreviewEnabled() && request.method === "POST")
+  )
     return new Response(null, { status: 404, headers: privateHeaders });
   const origin = request.headers.get("origin");
   if (!origin)

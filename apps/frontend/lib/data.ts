@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localApiOrigin, sessionHeaders } from "./account";
+import { apiHeaders, apiOrigin } from "./account";
 import {
   adminAnomalies,
   adminCompanies,
@@ -21,8 +21,12 @@ import {
   pageSize,
 } from "./fixtures";
 import { queryString, type Query } from "./search";
+import { privatePreviewEnabled } from "./private-preview";
 
-export const dataMode = () => process.env.CAREERRADAR_DATA_MODE ?? "synthetic";
+export const dataMode = () =>
+  privatePreviewEnabled()
+    ? "backend"
+    : (process.env.CAREERRADAR_DATA_MODE ?? "synthetic");
 export class PreviewError extends Error {
   constructor(readonly reason: "unavailable" | "expired" | "invalidDates") {
     super(reason);
@@ -41,12 +45,15 @@ async function request<T>(
   parameters?: URLSearchParams,
   apiGroup = "intelligence",
 ) {
-  const origin = localApiOrigin();
+  const origin = apiOrigin();
   if (!origin) throw new PreviewError("unavailable");
   const url = new URL(`/api/v1/${apiGroup}/${path}`, origin);
   if (parameters) url.search = parameters.toString();
   const response = await fetch(url, {
-    headers: apiGroup === "admin" ? await sessionHeaders(origin) : {},
+    headers: await apiHeaders(
+      origin,
+      apiGroup === "admin" || privatePreviewEnabled(),
+    ),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(4000),
@@ -60,7 +67,10 @@ async function requestAdmin<T>(
   schema: z.ZodType<T>,
   parameters?: URLSearchParams,
 ) {
-  if (process.env.CAREERRADAR_ADMIN_MODE !== "local") {
+  if (
+    privatePreviewEnabled() ||
+    process.env.CAREERRADAR_ADMIN_MODE !== "local"
+  ) {
     throw new PreviewError("unavailable");
   }
   const result = await request(path, schema, parameters, "admin");

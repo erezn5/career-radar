@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localApiOrigin, sessionHeaders } from "./account";
+import { apiHeaders, apiOrigin } from "./account";
 import {
   candidatePreferences,
   profileView,
@@ -8,25 +8,30 @@ import {
   trackedApplications,
   type ApplicationStatus,
 } from "./contracts";
+import { privatePreviewEnabled } from "./private-preview";
+
+function workspaceMode() {
+  return privatePreviewEnabled() ? "private-preview" : "local";
+}
 
 export function workspaceEnabled() {
   return (
-    process.env.CAREERRADAR_WORKSPACE_MODE === "local" &&
-    Boolean(localApiOrigin())
+    process.env.CAREERRADAR_WORKSPACE_MODE === workspaceMode() &&
+    Boolean(apiOrigin())
   );
 }
 
 export function matchingPreviewEnabled() {
   return (
     workspaceEnabled() &&
-    process.env.CAREERRADAR_MATCHING_PREVIEW_MODE === "local"
+    process.env.CAREERRADAR_MATCHING_PREVIEW_MODE === workspaceMode()
   );
 }
 
 export function recommendationsEnabled() {
   return (
     matchingPreviewEnabled() &&
-    process.env.CAREERRADAR_RECOMMENDATIONS_MODE === "local"
+    process.env.CAREERRADAR_RECOMMENDATIONS_MODE === workspaceMode()
   );
 }
 
@@ -35,10 +40,10 @@ export async function workspaceRequest(
   init: RequestInit = {},
   timeout = 4000,
 ) {
-  const origin = localApiOrigin();
+  const origin = apiOrigin();
   if (!origin || !workspaceEnabled()) throw new Error("Workspace unavailable");
-  const requestHeaders = new Headers(await sessionHeaders(origin));
-  new Headers(init.headers).forEach((value, key) =>
+  const requestHeaders = new Headers(init.headers);
+  new Headers(await apiHeaders(origin)).forEach((value, key) =>
     requestHeaders.set(key, value),
   );
   return fetch(`${origin}/api/v1/workspace/${path}`, {

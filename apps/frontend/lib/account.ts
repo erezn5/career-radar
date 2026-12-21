@@ -1,6 +1,12 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { accountSession } from "./contracts";
+import {
+  privatePreviewConfig,
+  privatePreviewEnabled,
+  previewCookie,
+  previewServiceHeaders,
+} from "./private-preview";
 
 export function localApiOrigin() {
   const base = URL.parse(
@@ -18,23 +24,46 @@ export function localApiOrigin() {
   return base.origin;
 }
 
-export async function sessionHeaders(origin: string): Promise<HeadersInit> {
+export function apiOrigin() {
+  return privatePreviewEnabled()
+    ? (privatePreviewConfig()?.upstream ?? null)
+    : localApiOrigin();
+}
+
+export async function apiHeaders(
+  origin: string,
+  includeSession = true,
+): Promise<HeadersInit> {
+  const preview = privatePreviewConfig();
   const name = origin.startsWith("https:")
     ? "__Host-careerradar_session"
     : "careerradar_session";
-  const value = (await cookies()).get(name)?.value;
+  const value = includeSession ? (await cookies()).get(name)?.value : undefined;
+  if (preview && origin === preview.upstream) {
+    const cookie = previewCookie("session", value);
+    return {
+      ...previewServiceHeaders(preview),
+      ...(cookie ? { Cookie: cookie } : {}),
+    };
+  }
   return value && /^[A-Za-z0-9_-]{43}$/.test(value)
     ? { Cookie: `${name}=${value}` }
     : {};
 }
 
 export const loadAccount = cache(async () => {
-  const origin = localApiOrigin();
-  if (!origin)
-    return { origin: null, enabled: false, user: null, failed: false };
+  const upstream = apiOrigin();
+  if (!upstream)
+    return {
+      origin: null,
+      enabled: false,
+      user: null,
+      failed: privatePreviewEnabled(),
+    };
+  const origin = privatePreviewConfig()?.browser ?? upstream;
   try {
-    const response = await fetch(`${origin}/api/v1/auth/session`, {
-      headers: await sessionHeaders(origin),
+    const response = await fetch(`${upstream}/api/v1/auth/session`, {
+      headers: await apiHeaders(upstream),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(2000),

@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -53,7 +54,7 @@ from careerradar.intelligence.candidate import (
     candidate_overview,
     candidate_posting,
 )
-from careerradar.intelligence.fixtures import local_fixture_settings
+from careerradar.intelligence.fixtures import local_fixture_settings, require_preview_dataset
 from careerradar.intelligence.match_preview import MatchPreview, posting_match
 from careerradar.intelligence.recommendations import (
     RecommendationPage,
@@ -175,6 +176,10 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 async def require_job_intelligence(request: Request) -> None:
     if not request.app.state.job_intelligence_enabled:
         raise HTTPException(status_code=404, detail="Not found")
+    if getattr(request.state, "preview_service", False):
+        async with database_session(request) as session:
+            if await require_authentication(request).profile(request, session) is None:
+                raise HTTPException(401, "Sign-in required")
 
 
 def is_direct_loopback(request: Request) -> bool:
@@ -214,8 +219,11 @@ AdminAccess = [Depends(require_local_admin), Depends(require_administrator)]
 Auth = Annotated[Authentication, Depends(require_authentication)]
 
 
-async def require_local_workspace(request: Request) -> None:
-    if not request.app.state.personal_workspace_enabled or not is_direct_loopback(request):
+async def require_workspace(request: Request) -> None:
+    trusted_request = getattr(request.state, "preview_service", False) or is_direct_loopback(
+        request
+    )
+    if not request.app.state.personal_workspace_enabled or not trusted_request:
         raise HTTPException(404, "Not found")
 
 
@@ -303,7 +311,9 @@ def create_app(
                 for origin in (config.auth_frontend_origin, config.auth_api_origin)
             )
         )
-        if admin_enabled or workspace_enabled:
+        if config.private_preview_enabled:
+            workspace_enabled = config.personal_workspace_enabled
+        elif admin_enabled or workspace_enabled:
             try:
                 config = local_fixture_settings(config)
             except ValueError:
@@ -311,7 +321,9 @@ def create_app(
                 workspace_enabled = False
                 logger.warning("local_workspaces_require_loopback_database")
         engine = create_engine(config) if config.database_url else None
-        application.state.sessions = create_sessions(engine) if engine else None
+        sessions = create_sessions(engine) if engine else None
+        application.state.sessions = sessions
+        application.state.preview = config if config.private_preview_enabled else None
         application.state.job_intelligence_enabled = config.job_intelligence_enabled
         application.state.admin_workspace_enabled = admin_enabled
         application.state.personal_workspace_enabled = workspace_enabled
@@ -327,6 +339,10 @@ def create_app(
         )
         application.state.database_timeout_seconds = config.database_timeout_seconds
         try:
+            if config.private_preview_enabled:
+                assert sessions is not None
+                async with asyncio.timeout(config.database_timeout_seconds), sessions() as session:
+                    await require_preview_dataset(session)
             yield
         finally:
             if engine is not None:
@@ -338,10 +354,40 @@ def create_app(
     async def protect_private_responses(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        preview = cast(Settings | None, request.app.state.preview)
+        path = request.url.path
+        if preview is not None and not (request.method == "GET" and path in {"/health", "/ready"}):
+            tokens = request.headers.getlist("x-careerradar-service")
+            allowed = (
+                path
+                in {
+                    f"{AUTH_PATH}/{name}" for name in ("session", "sign-in", "callback", "sign-out")
+                }
+                or path.startswith("/api/v1/intelligence/")
+                or (
+                    path.startswith(workspace.WORKSPACE_PATH + "/")
+                    and path.rstrip("/") != workspace.WORKSPACE_PATH + "/profile/cv"
+                )
+            )
+            if (
+                not allowed
+                or len(tokens) != 1
+                or not hmac.compare_digest(
+                    tokens[0].encode(), preview.preview_service_token.get_secret_value().encode()
+                )
+                or request.headers.getlist("x-careerradar-origin") != [preview.auth_frontend_origin]
+            ):
+                return Response(
+                    status_code=404,
+                    headers={"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex"},
+                )
+            request.state.preview_service = True
         response = await call_next(request)
-        if request.url.path.startswith(
-            (AUTH_PATH + "/", "/api/v1/admin/", workspace.WORKSPACE_PATH + "/")
-        ):
+        if preview is not None:
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+            response.headers["Referrer-Policy"] = "no-referrer"
+        elif path.startswith((AUTH_PATH + "/", "/api/v1/admin/", workspace.WORKSPACE_PATH + "/")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
@@ -393,9 +439,7 @@ def create_app(
     ) -> RedirectResponse:
         return await auth.sign_out(request, session, locale)
 
-    personal = APIRouter(
-        prefix=workspace.WORKSPACE_PATH, dependencies=[Depends(require_local_workspace)]
-    )
+    personal = APIRouter(prefix=workspace.WORKSPACE_PATH, dependencies=[Depends(require_workspace)])
 
     @personal.get("/saved")
     async def saved_jobs(
@@ -540,6 +584,8 @@ def create_app(
     async def parse_cv(
         request: Request, session: Session, owner: WorkspaceOwner
     ) -> candidate_profile.CvDraft:
+        if request.app.state.preview is not None:
+            raise HTTPException(404, "Not found")
         content_type = request.headers.get("content-type", "")
         if content_type not in cv_upload.CV_TYPES:
             raise HTTPException(415, "unsupported_type")

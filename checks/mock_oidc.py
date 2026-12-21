@@ -80,6 +80,8 @@ def token_transport() -> httpx.MockTransport:
             "nonce": code["nonce"][0] if case != "nonce" else "different-nonce",
             "name": "Demo Admin" if subject == "fixture-admin" else "Demo Candidate",
             "role": "administrator",
+            "email": f"{subject}@example.test",
+            "email_verified": case != "unverified_email",
         }
         token = jwt.encode(
             {"alg": "RS256", "kid": "fixture-key"},
