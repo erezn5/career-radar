@@ -8,6 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { loadAccount } from "../../../lib/account";
+import { privatePreviewEnabled } from "../../../lib/private-preview";
 import type { Job, SavedVacancy } from "../../../lib/contracts";
 import {
   loadSaved,
@@ -337,6 +338,7 @@ async function Explorer({
           locale={locale}
           href={jobsLink(locale, { ...query, cursor: undefined }, requested)}
           reason={reason}
+          recoverBackend={privatePreviewEnabled()}
         />
       </>
     );

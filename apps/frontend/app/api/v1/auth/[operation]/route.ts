@@ -6,6 +6,7 @@ import {
   previewCookie,
   previewServiceHeaders,
 } from "../../../../../lib/private-preview";
+import { backendFetch } from "../../../../../lib/request-diagnostics";
 
 const googleAuthorization = "https://accounts.google.com/o/oauth2/v2/auth";
 
@@ -50,15 +51,15 @@ async function forward(
     .filter(Boolean);
   if (cookies.length) headers.set("Cookie", cookies.join("; "));
   try {
-    const response = await fetch(
+    const response = await backendFetch(
       `${config.upstream}/api/v1/auth/${operation}${query}`,
       {
         method,
         headers,
         cache: "no-store",
         redirect: "manual",
-        signal: AbortSignal.timeout(15_000),
       },
+      15_000,
     );
     const location = URL.parse(response.headers.get("location") ?? "");
     if (response.status !== 303 || !location) {

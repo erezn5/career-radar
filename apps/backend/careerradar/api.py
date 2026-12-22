@@ -4,9 +4,10 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time
+from time import perf_counter
 from typing import Annotated, cast
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -391,6 +392,47 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
+
+    @application.middleware("http")
+    async def request_diagnostics(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        incoming_id = request.headers.get("x-correlation-id", "")
+        try:
+            correlation_id = str(UUID(incoming_id))
+        except (ValueError, AttributeError):
+            correlation_id = str(uuid4())
+        started = perf_counter()
+        status = 500
+        exception_category: str | None = None
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            response.headers["X-Correlation-ID"] = correlation_id
+            return response
+        except asyncio.CancelledError:
+            exception_category = "cancelled"
+            raise
+        except TimeoutError:
+            exception_category = "timeout"
+            raise
+        except Exception:
+            exception_category = "internal_error"
+            raise
+        finally:
+            if status >= 400 or exception_category is not None:
+                logger.warning(
+                    "request_diagnostic",
+                    extra={
+                        "fields": {
+                            "request_path": request.url.path,
+                            "http_status": status,
+                            "duration_ms": round((perf_counter() - started) * 1000),
+                            "correlation_id": correlation_id,
+                            "exception_category": exception_category,
+                        }
+                    },
+                )
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

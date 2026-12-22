@@ -9,6 +9,7 @@ import {
   type ApplicationStatus,
 } from "./contracts";
 import { privatePreviewEnabled } from "./private-preview";
+import { backendFetch } from "./request-diagnostics";
 
 function workspaceMode() {
   return privatePreviewEnabled() ? "private-preview" : "local";
@@ -46,15 +47,16 @@ export async function workspaceRequest(
   new Headers(await apiHeaders(origin)).forEach((value, key) =>
     requestHeaders.set(key, value),
   );
-  return fetch(`${origin}/api/v1/workspace/${path}`, {
-    ...init,
-    headers: requestHeaders,
-    cache: "no-store",
-    redirect: "error",
-    signal: init.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeout)])
-      : AbortSignal.timeout(timeout),
-  });
+  return backendFetch(
+    `${origin}/api/v1/workspace/${path}`,
+    {
+      ...init,
+      headers: requestHeaders,
+      cache: "no-store",
+      redirect: "error",
+    },
+    timeout,
+  );
 }
 
 async function load<T>(path: string, schema: z.ZodType<T>) {

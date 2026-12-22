@@ -22,6 +22,7 @@ import {
 } from "./fixtures";
 import { queryString, type Query } from "./search";
 import { privatePreviewEnabled } from "./private-preview";
+import { backendFetch } from "./request-diagnostics";
 
 export const dataMode = () =>
   privatePreviewEnabled()
@@ -49,15 +50,18 @@ async function request<T>(
   if (!origin) throw new PreviewError("unavailable");
   const url = new URL(`/api/v1/${apiGroup}/${path}`, origin);
   if (parameters) url.search = parameters.toString();
-  const response = await fetch(url, {
-    headers: await apiHeaders(
-      origin,
-      apiGroup === "admin" || privatePreviewEnabled(),
-    ),
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(4000),
-  });
+  const response = await backendFetch(
+    url,
+    {
+      headers: await apiHeaders(
+        origin,
+        apiGroup === "admin" || privatePreviewEnabled(),
+      ),
+      cache: "no-store",
+      redirect: "error",
+    },
+    privatePreviewEnabled() ? 5000 : 4000,
+  );
   if (!response.ok) return { status: response.status, data: null };
   return { status: response.status, data: schema.parse(await response.json()) };
 }

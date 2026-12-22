@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { accountSession } from "./contracts";
+import { backendFetch } from "./request-diagnostics";
 import {
   privatePreviewConfig,
   privatePreviewEnabled,
@@ -62,12 +63,15 @@ export const loadAccount = cache(async () => {
     };
   const origin = privatePreviewConfig()?.browser ?? upstream;
   try {
-    const response = await fetch(`${upstream}/api/v1/auth/session`, {
-      headers: await apiHeaders(upstream),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(2000),
-    });
+    const response = await backendFetch(
+      `${upstream}/api/v1/auth/session`,
+      {
+        headers: await apiHeaders(upstream),
+        cache: "no-store",
+        redirect: "error",
+      },
+      3500,
+    );
     if (!response.ok)
       return { origin, enabled: false, user: null, failed: true };
     return {

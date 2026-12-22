@@ -37,6 +37,17 @@ a retry once readiness returns. Render Free lacks the pre-deploy command used
 on paid services, so use the controlled database step below. [Render Free](https://render.com/docs/free),
 [Render Blueprint settings](https://render.com/docs/blueprint-spec).
 
+The frontend treats a successful session response with no user as an expired
+or invalid session, and treats transport failures, timeouts, and non-success
+responses as temporary backend unavailability. On a temporary failure it shows
+a bilingual recovery state and checks the public `/ready` endpoint at most 12
+times over 60 seconds. Only this idempotent readiness GET is repeated; sign-in,
+save, and pipeline writes are never automatically retried. A manual retry
+remains available after the bounded checks stop. Failure diagnostics contain
+the timestamp, path without query parameters, HTTP status, duration, correlation
+ID, and a fixed exception category. They exclude request and response bodies,
+headers, cookies, OAuth parameters, and exception messages.
+
 ## Render variables
 
 Set the following in Render service settings. The two browser origins must

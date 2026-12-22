@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { strings } from "../../lib/i18n";
 import type { Locale } from "../../lib/search";
+import { BackendRecovery } from "./backend-recovery";
 
 export function Loading({ locale }: { locale: Locale }) {
   return (
@@ -15,10 +16,12 @@ export function Failure({
   locale,
   href,
   reason = "unavailable",
+  recoverBackend = false,
 }: {
   locale: Locale;
   href: string;
   reason?: "unavailable" | "expired" | "invalidDates";
+  recoverBackend?: boolean;
 }) {
   const t = strings(locale);
   return (
@@ -26,9 +29,13 @@ export function Failure({
       <h2>{t.error}</h2>
       <p>{reason === "unavailable" ? t.errorBody : t[reason]}</p>
       {reason === "unavailable" ? (
-        <a className="button secondary" href={href}>
-          {t.retry}
-        </a>
+        recoverBackend ? (
+          <BackendRecovery locale={locale} href={href} />
+        ) : (
+          <a className="button secondary" href={href}>
+            {t.retry}
+          </a>
+        )
       ) : (
         <Link className="button secondary" href={href}>
           {t.first}

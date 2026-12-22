@@ -11,6 +11,7 @@ import {
   workspaceEnabled,
 } from "../../../lib/workspace";
 import { Shell } from "../../components/shell";
+import { BackendRecovery } from "../../components/backend-recovery";
 
 export default async function SignIn({
   params,
@@ -84,9 +85,17 @@ export default async function SignIn({
               </button>
             </form>
           ) : (
-            <p role="alert">
-              {account.failed ? t.accountUnavailable : t.signInDisabled}
-            </p>
+            <>
+              <p role="alert">
+                {account.failed ? t.accountUnavailable : t.signInDisabled}
+              </p>
+              {account.failed && privatePreviewEnabled() ? (
+                <BackendRecovery
+                  locale={locale}
+                  href={`/${locale}/sign-in?${actionQuery.toString()}`}
+                />
+              ) : null}
+            </>
           )}
           {!privatePreviewEnabled() && (
             <Link className="auth-link" href={`/${locale}/jobs`}>

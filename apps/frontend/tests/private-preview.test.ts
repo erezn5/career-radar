@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "../app/api/v1/auth/[operation]/route";
+import { GET as readiness } from "../app/api/preview/readiness/route";
 import { proxy } from "../proxy";
 
 const web = "https://preview.example.test";
@@ -43,13 +44,81 @@ describe("private preview frontend boundary", () => {
       }),
     );
     expect(forged.headers.get("location")).toBe(
-      `${web}/en/sign-in?destination=jobs`,
+      `${web}/en/sign-in?destination=pipeline`,
     );
     expect(mockedFetch).toHaveBeenCalledOnce();
     expect(
       (await proxy(new NextRequest("https://alias.example.test/en/jobs")))
         .status,
     ).toBe(404);
+  });
+
+  it("keeps temporary backend failures separate from expired sessions", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(null, { status: 503 })),
+    );
+    const cookieRequest = () =>
+      new NextRequest(`${web}/he/pipeline`, {
+        headers: { Cookie: `__Host-careerradar_session=${session}` },
+      });
+    const unavailable = await proxy(cookieRequest());
+    expect(unavailable.headers.get("location")).toBe(
+      `${web}/he/sign-in?destination=pipeline&status=unavailable`,
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ enabled: true, user: null })),
+    );
+    const expired = await proxy(cookieRequest());
+    expect(expired.headers.get("location")).toBe(
+      `${web}/he/sign-in?destination=pipeline`,
+    );
+  });
+
+  it("recovers a valid session on the next request after backend readiness returns", async () => {
+    const mockedFetch = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"))
+      .mockResolvedValueOnce(
+        Response.json({
+          enabled: true,
+          user: {
+            id: "123e4567-e89b-42d3-a456-426614174000",
+            display_name: "Synthetic Candidate",
+            role: "candidate",
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", mockedFetch);
+    const request = () =>
+      new NextRequest(`${web}/en/jobs`, {
+        headers: { Cookie: `__Host-careerradar_session=${session}` },
+      });
+    const temporarilyUnavailable = await proxy(request());
+    expect(temporarilyUnavailable.headers.get("location")).toContain(
+      "status=unavailable",
+    );
+    expect((await proxy(request())).status).toBe(200);
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports readiness without exposing backend details and bounds cold-start failures", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValue(
+        new DOMException("private request data", "TimeoutError"),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await readiness(
+      new NextRequest(`${web}/api/preview/readiness`),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "starting" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [, options] = fetchMock.mock.calls[0];
+    expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("forwards only the allowed cookies and keeps response Set-Cookie headers separate", async () => {

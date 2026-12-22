@@ -1,3 +1,5 @@
+import json
+
 from careerradar.api import create_app
 from careerradar.config import Settings
 from httpx import ASGITransport, AsyncClient
@@ -40,3 +42,32 @@ async def test_request_validation_does_not_echo_invalid_path_values():
         assert mutations.keys() <= schema["paths"].keys()
         for path, operations in schema["paths"].items():
             assert set(operations) == mutations.get(path, {"get"})
+
+
+async def test_failed_request_diagnostic_is_correlated_and_excludes_query_data(capsys):
+    app = create_app(Settings(_env_file=None, database_url=None))
+    correlation_id = "4f2f9e80-a157-4a9d-b9ba-a3659519a6c2"
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        response = await client.get(
+            "/ready?email=private@example.test",
+            headers={"X-Correlation-ID": correlation_id},
+        )
+    assert response.status_code == 503
+    assert response.headers["x-correlation-id"] == correlation_id
+    diagnostic = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert diagnostic == {
+        "timestamp": diagnostic["timestamp"],
+        "level": "WARNING",
+        "logger": "careerradar.api",
+        "event": "request_diagnostic",
+        "request_path": "/ready",
+        "http_status": 503,
+        "duration_ms": diagnostic["duration_ms"],
+        "correlation_id": correlation_id,
+        "exception_category": None,
+    }
+    assert isinstance(diagnostic["duration_ms"], int)
+    assert "private@example.test" not in repr(diagnostic)
